@@ -86,6 +86,13 @@ tr.current td { background: #fff4d9; }
 .people ul li { display: flex; gap: 10px; }
 .people ul span { flex: none; color: var(--muted); font-variant-numeric: tabular-nums; }
 
+/* 관리자: 행사 기록 */
+.archive { margin-top: 8px; padding: 0 14px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.archive summary { padding: 12px 0; cursor: pointer; }
+.archive summary b { font-size: 17px; }
+.archive summary small { display: block; color: var(--muted); font-size: 13px; }
+.archive .actions { margin: 10px 0 14px; }
+
 /* 관전 페이지: 오른쪽 당첨자 서랍 */
 .viewer { max-width: 620px; }
 .viewer > div { display: grid; gap: 24px; }

@@ -10,6 +10,12 @@
         ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('secret/adminPin').exists() && '' + newData.val() === '' + root.child('secret/adminPin').val()))"
       }
     },
+    "history": {
+      "MAIN": {
+        ".read": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()",
+        ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()"
+      }
+    },
     "rooms": {
       "MAIN": {
         ".read": "auth != null",

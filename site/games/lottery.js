@@ -1,9 +1,9 @@
-// 로또 추첨 게임. 참가자 닉네임이 적힌 공을 섞다가 하나를 뽑는다.
+// 로또 추첨 게임. 참가자 공을 섞다가 하나를 뽑는다. 누구 공인지는 시작 후 3초에 걸쳐 가려진다.
 //
 // 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html에 script를 추가한다.
 // 게임 선정 목록과 룰렛에는 저절로 들어간다.
 //   title       게임 이름. 화면에는 "로또 게임!"처럼 나온다
-//   durationMs  시작부터 하나가 뽑힐 때까지의 시간
+//   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 인원에 따라 다르면 durationMs(인원)으로 만든다
 //   create({ participants, winner, seed })
 //     → { draw(ctx, 너비, 높이, 지난시간ms, 공개했는지) }
 // 당첨자(winner, 0부터)는 미리 정해져 온다. 게임은 그 결과로 끝나는 장면을 보여 주기만 한다.
@@ -16,12 +16,13 @@ GAMES.lottery = {
 
   create({ participants, winner, seed }) {
     const STEP_MS = 1000 / 60;
+    const HIDE_END = 3000;
     const MIX_END = 6000;
     const EXIT_START = 6500;
     const EXIT_END = 7600;
     const count = participants.length;
     // 통의 반지름을 1로 두고 계산한다. 인원이 많을수록 공이 작아진다.
-    const r = Math.min(0.24, Math.sqrt(0.42 / Math.max(1, count)));
+    const r = Math.min(0.13, Math.sqrt(0.3 / Math.max(1, count)));
 
     const random = GameTools.random(seed);
 
@@ -92,12 +93,19 @@ GAMES.lottery = {
         ctx.fillStyle = '#2b716b';
         ctx.fill();
 
-        // 뽑은 뒤에는 닉네임을 가린다. 빠진 공으로 당첨자를 미리 알 수 없게 하기 위해서다.
-        ctx.globalAlpha = isPicking ? 0.35 : 1;
-        balls.forEach((b, i) => {
-          if (i === winner && elapsed >= EXIT_START) return;
-          GameTools.ball(ctx, cx + b.x * R, cy + b.y * R, r * R, isPicking ? '#d6dfe6' : GameTools.color(i), isPicking ? '' : participants[i].name);
-        });
+        // 이름과 함께 색도 지운다. 색이 남으면 누구 공인지 짐작할 수 있기 때문이다.
+        const hidden = Math.min(1, elapsed / HIDE_END);
+        const shown = balls.map((b, i) => ({ x: cx + b.x * R, y: cy + b.y * R, i }))
+          .filter(({ i }) => !(i === winner && elapsed >= EXIT_START));
+        for (const { x, y, i } of shown) {
+          ctx.globalAlpha = isPicking ? 0.35 : 1;
+          if (hidden < 1) GameTools.ball(ctx, x, y, r * R, GameTools.color(i));
+          ctx.globalAlpha *= hidden;
+          GameTools.ball(ctx, x, y, r * R, '#d6dfe6');
+        }
+        ctx.globalAlpha = 1 - hidden;
+        const tagSize = Math.max(9, Math.min(14, r * R * 0.8));
+        if (hidden < 1) for (const { x, y, i } of shown) GameTools.tag(ctx, participants[i].name, x, y, tagSize, w);
         ctx.globalAlpha = 1;
         ctx.beginPath();
         ctx.arc(cx, cy, R, 0, Math.PI * 2);

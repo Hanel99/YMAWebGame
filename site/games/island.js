@@ -1,0 +1,154 @@
+// 무너지는 땅 게임. 4x4 땅이 좌우, 상하로 절반씩 네 번 무너지고 한 칸만 남는다.
+// 인원에 따라 땅 크기와 횟수를 바꾼다: 2x2에서 두 번(3명 이하)부터 8x8에서 여섯 번(33명 이상)까지.
+// 마지막 두 명이 남으면 멈추고, 공개할 때 한쪽이 무너진다.
+GAMES.island = {
+  title: '무너지는 땅',
+  MOVE_MS: 1500,
+  CUT_MS: 3400,
+  FINAL_MS: 2300,
+  cutCount: count => count <= 3 ? 2 : count === 4 ? 3 : count <= 16 ? 4 : count <= 32 ? 5 : 6,
+  durationMs(count) { return this.MOVE_MS + (this.cutCount(count) - 1) * this.CUT_MS + this.FINAL_MS; },
+
+  // 누가 어느 칸에 서고 어느 쪽이 무너질지 정한다. 칸 번호는 세로 줄 * 8 + 가로 칸.
+  plan(count, winner, seed) {
+    const random = GameTools.random(seed);
+    const shuffle = list => {
+      for (let i = list.length - 1; i > 0; i--) {
+        const j = Math.floor(random() * (i + 1));
+        [list[i], list[j]] = [list[j], list[i]];
+      }
+      return list;
+    };
+    const tilesOf = ({ c, r, w, h }) => Array.from({ length: w * h }, (_, i) => (r + Math.floor(i / w)) * 8 + c + i % w);
+
+    // 남는 칸을 먼저 정하고, 그 칸이 있는 쪽을 남기며 자른다.
+    const steps = this.cutCount(count);
+    const isColumnFirst = random() < 0.5;
+    // 먼저 잘리는 방향이 한 번 더 잘릴 수 있으므로 그쪽을 길게 잡는다.
+    const long = 2 ** Math.ceil(steps / 2), short = 2 ** Math.floor(steps / 2);
+    const start = { c: 0, r: 0, w: isColumnFirst ? long : short, h: isColumnFirst ? short : long };
+    const lastTile = tilesOf(start)[Math.floor(random() * start.w * start.h)];
+    const cuts = [];
+    let land = start;
+    for (let k = 0; k < steps; k++) {
+      const isColumn = (k % 2 === 0) === isColumnFirst;
+      const half = isColumn ? { ...land, w: land.w / 2 } : { ...land, h: land.h / 2 };
+      const other = isColumn ? { ...half, c: land.c + half.w } : { ...half, r: land.r + half.h };
+      const [keep, drop] = tilesOf(half).includes(lastTile) ? [half, other] : [other, half];
+      // 경고 불빛이 양쪽을 오가는 횟수. 홀짝을 섞어 처음 켜진 쪽으로 결과를 짐작할 수 없게 한다.
+      cuts.push({ before: land, keep, drop, dropTiles: tilesOf(drop), blinks: 9 + Math.floor(random() * 2) });
+      land = keep;
+    }
+
+    // 남는 인원을 뒤에서부터 정한다: 1명 ← 2명 ← 3명 이상 ← ... ← 전체. 매번 비슷한 비율로 줄이되 조금씩 흔든다.
+    const ratio = (count / 2) ** (1 / (steps - 1));
+    const left = [1, Math.min(2, count)];
+    for (let k = 2; k < steps; k++) {
+      const min = Math.min(count, left[k - 1] + 1), max = Math.max(min, count - (steps - k));
+      left.push(Math.max(min, Math.min(max, Math.round(2 * ratio ** (k - 1) * (0.88 + random() * 0.24)))));
+    }
+    left.push(count);
+    left.reverse();
+
+    const others = shuffle(Array.from({ length: count }, (_, i) => i).filter(i => i !== winner));
+    const tileOf = new Array(count);
+    if (winner !== undefined) tileOf[winner] = lastTile;
+    cuts.forEach((cut, k) => {
+      const tiles = shuffle([...cut.dropTiles]);
+      others.splice(0, left[k] - left[k + 1]).forEach((person, i) => { tileOf[person] = tiles[i % tiles.length]; });
+    });
+    return { start, tiles: tilesOf(start), cuts, tileOf, left };
+  },
+
+  create({ participants, winner, seed }) {
+    const { MOVE_MS, CUT_MS, FINAL_MS } = this;
+    const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850;
+    const count = participants.length;
+    const { start, tiles, cuts, tileOf } = this.plan(count, winner, seed);
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const smooth = v => v * v * (3 - 2 * v);
+    const cutOf = tile => cuts.findIndex(cut => cut.dropTiles.includes(tile)); // 끝까지 남는 칸은 -1
+
+    // n명이 w x h칸 넓이에 고르게 선 자리와 키 (칸 단위)
+    const place = (i, n, w, h) => {
+      const cols = Math.ceil(Math.sqrt(n * w / h)), rows = Math.ceil(n / cols), row = Math.floor(i / cols);
+      const inRow = row === rows - 1 ? n - row * cols : cols;
+      return { x: (i % cols + 0.5 + (cols - inRow) / 2) / cols * w, y: (row + 0.5) / rows * h, size: Math.min(0.56, 0.62 * w / cols) };
+    };
+    const people = participants.map((_, i) => {
+      const wait = place(i, count, start.w, start.h);
+      const tile = tileOf[i];
+      if (tile === undefined) return { wait, spot: wait, cut: -1 }; // 시작 전이라 아직 자리가 없다
+      const mates = tileOf.flatMap((t, j) => t === tile ? [j] : []);
+      const inTile = place(mates.indexOf(i), mates.length, 1, 1);
+      return { wait, spot: { x: tile % 8 + inTile.x, y: Math.floor(tile / 8) + inTile.y, size: inTile.size }, cut: cutOf(tile) };
+    });
+
+    return {
+      draw(ctx, w, h, elapsed, isRevealed) {
+        const time = Math.max(0, elapsed - MOVE_MS);
+        const k = Math.min(cuts.length - 1, Math.floor(time / CUT_MS)), t = time - k * CUT_MS;
+        const isFinal = k === cuts.length - 1;
+        const fall = isRevealed ? 1 : isFinal ? 0 : clamp((t - FALL_START) / (FALL_END - FALL_START));
+        const move = smooth(clamp(elapsed / MOVE_MS));
+
+        // 땅이 무너지면 남은 땅으로 옮겨 가며 화면을 가득 채운다. 칸은 화면 비율에 맞춰 늘어난다.
+        const zoom = isRevealed ? 1 : isFinal ? 0 : smooth(clamp((t - FALL_END) / (CUT_MS - FALL_END)));
+        const { before, keep } = cuts[k];
+        const mix = (p, q, v) => p + (q - p) * v;
+        const viewW = mix(before.w, keep.w, zoom), viewH = mix(before.h, keep.h, zoom);
+        const viewC = mix(before.c, keep.c, zoom), viewR = mix(before.r, keep.r, zoom);
+        const unitX = w * 0.98 / viewW, unitY = h * 0.96 / viewH, unit = Math.min(unitX, unitY);
+        const toX = x => w * 0.01 + (x - viewC) * unitX;
+        const toY = y => h * 0.01 + (y - viewR) * unitY;
+
+        // 경고 불빛: 빠르게 오가다 느려지며 무너질 쪽에 멈춘다. 마지막에는 양쪽 모두 켜 둔다.
+        let warned = null;
+        if (elapsed > MOVE_MS && !isRevealed) {
+          const blinkMs = isFinal ? FINAL_MS : BLINK_MS;
+          const p = clamp(t / blinkMs), blinks = cuts[k].blinks;
+          const step = Math.min(blinks - 1, Math.floor(blinks * (1 - (1 - p) ** 2)));
+          const isDropSide = (blinks - 1 - step) % 2 === 0;
+          warned = tile => (isFinal && p > 0.85) || cuts[k].dropTiles.includes(tile) === isDropSide;
+        }
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.rect(0, 0, w, h);
+        ctx.clip();
+        for (const tile of tiles) {
+          const cut = cutOf(tile);
+          if (cut >= 0 && cut < k) continue;
+          const f = cut === k ? fall : 0;
+          if (f >= 1) continue;
+          const c = tile % 8, r = Math.floor(tile / 8), shrink = 1 - f * 0.5;
+          const tileW = (unitX - unit * 0.05) * shrink, tileH = (unitY - unit * 0.07) * shrink;
+          const shake = warned?.(tile) ? Math.sin(elapsed / 18 + tile) * unit * 0.012 : 0;
+          const x = toX(c + 0.5) - tileW / 2 + shake, y = toY(r + 0.5) - tileH / 2 + f * f * unit * 0.5;
+          ctx.globalAlpha = 1 - f;
+          GameTools.box(ctx, x, y + unit * 0.05, tileW, tileH, unit * 0.1, '#5b4a35');
+          GameTools.box(ctx, x, y, tileW, tileH, unit * 0.1, warned?.(tile) || f > 0 ? '#d9583f' : (c + r) % 2 ? '#86b874' : '#79ab68');
+        }
+
+        const visible = people.map((person, i) => ({ ...person, i })).filter(({ cut }) => !(cut >= 0 && (cut < k || (cut === k && fall >= 1))));
+        const spots = visible.map(({ wait, spot, cut, i }) => {
+          const f = cut === k ? fall : 0;
+          const size = mix(wait.size, spot.size, move) * unit * (1 - f * 0.5);
+          return { i, f, size, x: toX(mix(wait.x, spot.x, move)), y: toY(mix(wait.y, spot.y, move)) + size * 0.55 + f * f * unit * 0.5 };
+        }).sort((p, q) => p.y - q.y);
+        const isMoving = elapsed > 0 && elapsed < MOVE_MS;
+        for (const { i, f, size, x, y } of spots) {
+          ctx.globalAlpha = 1 - f;
+          const pose = isRevealed ? 'cheer' : f > 0 ? 'cheer' : isMoving ? 'run' : 'ready';
+          GameTools.person(ctx, x, y, size, GameTools.ink(i), i + elapsed / 75, pose);
+        }
+        for (const { i, f, size, x, y } of spots) {
+          ctx.globalAlpha = 1 - f;
+          GameTools.tag(ctx, participants[i].name, x, y - size * 1.12, isRevealed ? 26 : Math.max(9, Math.min(20, size * 0.3)), w, isRevealed || isFinal);
+        }
+        ctx.restore();
+        ctx.globalAlpha = 1;
+      }
+    };
+  }
+};

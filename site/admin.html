@@ -94,6 +94,15 @@
         <h2 id="onlineCount"></h2>
         <ul id="onlineList" class="online"></ul>
       </section>
+      <section>
+        <h2>행사 기록</h2>
+        <form id="archiveForm" class="round-form">
+          <div class="grow"><label for="archiveTitle">행사 이름</label><input id="archiveTitle" maxlength="40" autocomplete="off" placeholder="예: 2026년 연모아 크리스마스" required></div>
+          <button class="dark">최종본 저장</button>
+        </form>
+        <p id="archiveHint" class="hint" role="status">기록을 불러오는 중입니다.</p>
+        <div id="archiveList"></div>
+      </section>
     </div>
   </main>
   <dialog id="entryPopup" class="entry" aria-labelledby="entryTitle">
@@ -116,6 +125,7 @@
   <script src="games/lottery.js"></script>
   <script src="games/race.js"></script>
   <script src="games/cards.js"></script>
+  <script src="games/island.js"></script>
   <script src="games/picker.js"></script>
   <script src="common.js"></script>
   <script src="admin.js"></script>

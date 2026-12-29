@@ -22,6 +22,7 @@ function makeButton(text, onClick, className) {
 }
 
 const formatTime = at => new Date(at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+const formatDate = at => new Date(at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 
 let toastTimer;
 function toast(text) {
@@ -128,6 +129,11 @@ async function enterAs(name, isAdmin) {
 }
 
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
+function gameDuration(game) {
+  const type = GAMES[game.type];
+  return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length) : type.durationMs;
+}
+
 const Stage = {
   key: '',
   scene: null,
@@ -188,7 +194,7 @@ const Stage = {
   },
 
   isPickFinished: game => store.now() >= game.pickedAt + GamePicker.duration(game.candidates),
-  isFinished: game => store.now() >= game.startedAt + GAMES[game.type].durationMs,
+  isFinished: game => store.now() >= game.startedAt + gameDuration(game),
 
   draw() {
     const game = view?.show.game;
@@ -206,7 +212,7 @@ const Stage = {
     if (this.key.startsWith('pick/')) {
       elapsed = store.now() - game.pickedAt;
     } else if (game.phase === 'drawing' || game.phase === 'revealed') {
-      const duration = GAMES[game.type].durationMs;
+      const duration = gameDuration(game);
       elapsed = game.phase === 'revealed' ? duration : Math.min(duration, store.now() - game.startedAt);
     }
     elapsed = Math.max(0, elapsed);

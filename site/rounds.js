@@ -37,6 +37,16 @@ const Rounds = {
     return [...people.values()].sort((a, b) => b.rounds.length - a.rounds.length || a.name.localeCompare(b.name, 'ko'));
   },
 
+  // 행사가 끝난 뒤 이름을 붙여 보관하는 최종본
+  makeArchive(show, title, now) {
+    return {
+      title, savedAt: now,
+      rounds: this.sorted(show).map(({ no, provider, prize, winner }) => ({
+        no, provider: provider || '', prize, winner: winner ? { name: winner.name, total: winner.total, at: winner.at } : null
+      }))
+    };
+  },
+
   add(show, id, no, provider, prize) {
     if (this.sorted(show).some(round => round.no === no)) return `${no}라운드가 이미 있습니다.`;
     show.rounds[id] = { no, provider, prize };

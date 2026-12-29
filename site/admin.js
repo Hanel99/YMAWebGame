@@ -79,7 +79,7 @@ function draw() {
 }
 
 function reveal() {
-  const duration = GAMES[view.show.game.type].durationMs;
+  const duration = gameDuration(view.show.game);
   return save(show => Rounds.reveal(show, store.now(), duration));
 }
 
@@ -112,6 +112,69 @@ async function closeRecruitIfDue() {
   } catch (error) {
     toast(explainError(error));
   }
+}
+
+// ---------- 행사 기록 (최종본 보관) ----------
+let archives = null;       // 아직 읽지 못했으면 null
+
+function startArchives() {
+  archives = null;
+  store.watchArchives(data => {
+    archives = Object.entries(data).filter(([, archive]) => archive.title)
+      .map(([id, archive]) => ({ id, ...archive })).sort((a, b) => b.savedAt - a.savedAt);
+    renderArchives();
+  }, error => {
+    archives = null;
+    $('archiveHint').textContent = isDenied(error)
+      ? '행사 기록을 쓸 수 없습니다. Firebase 규칙 탭에 최신 database.rules.json을 게시한 뒤 새로고침해 주세요.' : explainError(error);
+  });
+}
+
+async function saveArchive(title) {
+  if (!archives) { toast('행사 기록을 아직 불러오지 못했습니다.'); return false; }
+  const rounds = Rounds.sorted(view.show);
+  if (!rounds.length) { toast('저장할 라운드가 없습니다.'); return false; }
+  if (Rounds.isRunning(view.show)) { toast('진행 중인 추첨을 먼저 끝내 주세요.'); return false; }
+  const same = archives.find(archive => nameKey(archive.title) === nameKey(title));
+  const empty = rounds.filter(round => !round.winner).length;
+  const questions = [
+    empty && `당첨자가 없는 라운드가 ${empty}개 있습니다.`,
+    same && `"${same.title}" 기록을 덮어씁니다. 이전 내용은 되돌릴 수 없습니다.\n- 저장된 내용: ${winnerSummary(same.rounds || [])}\n- 지금 내용: ${winnerSummary(rounds)}`
+  ].filter(Boolean);
+  if (questions.length && !confirm(questions.join('\n') + '\n저장할까요?')) return false;
+  try {
+    await store.saveArchive(same?.id || newId('e'), Rounds.makeArchive(view.show, title, store.now()));
+    toast(`"${title}" 기록을 저장했습니다.`);
+    return true;
+  } catch (error) {
+    toast(explainError(error));
+    return false;
+  }
+}
+
+async function removeArchive(archive) {
+  if (!confirm(`"${archive.title}" 기록을 완전히 삭제할까요? 되돌릴 수 없습니다.`)) return;
+  try {
+    await store.saveArchive(archive.id, null);
+  } catch (error) {
+    toast(explainError(error));
+  }
+}
+
+function renderArchives() {
+  $('archiveHint').textContent = archives.length ? '' : '행사가 끝나면 이름을 붙여 최종 결과를 저장하세요. 라운드를 지워도 여기에 남습니다.';
+  $('archiveList').replaceChildren(...archives.map(archive => {
+    const rounds = archive.rounds || [];
+    const body = make('tbody', '', ...rounds.map(round => make('tr', '',
+      make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round))));
+    const head = make('thead', '', make('tr', '', ...['번호', '제공자', '경품', '당첨자'].map(text => make('th', '', text))));
+    return make('details', 'archive',
+      make('summary', '', make('b', '', archive.title), make('small', '', `${winnerSummary(rounds)}, ${formatDate(archive.savedAt)} 저장`)),
+      make('div', 'table-scroll', make('table', '', head, body)),
+      make('div', 'actions',
+        makeButton('지금 내용으로 덮어쓰기', () => saveArchive(archive.title), 'small'),
+        makeButton('기록 삭제', () => removeArchive(archive), 'small')));
+  }));
 }
 
 // ---------- 화면 ----------
@@ -188,6 +251,7 @@ async function enter(name) {
   store.watchAdmin(() => logout('관리자 권한이 사라졌습니다. 다시 로그인해 주세요.'));
   $('gate').hidden = true;
   $('content').hidden = $('logout').hidden = false;
+  startArchives();
   render();
   return '';
 }
@@ -236,6 +300,12 @@ $('roundForm').addEventListener('submit', async event => {
   $('newProvider').value = $('newPrize').value = '';
   $('newProvider').focus();
   renderRounds();
+});
+
+$('archiveForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  const title = $('archiveTitle').value.trim();
+  if (title && await saveArchive(title)) $('archiveTitle').value = '';
 });
 
 $('recruit').addEventListener('click', recruit);

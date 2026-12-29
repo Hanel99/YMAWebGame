@@ -11,6 +11,7 @@ function showGate(isOpen) {
   $('gate').hidden = !isOpen;
   $('content').hidden = isOpen;
   $('drawer').hidden = isOpen;
+  $('logout').hidden = !myName;
 }
 
 function render() {
@@ -47,6 +48,19 @@ $('gateForm').addEventListener('submit', async event => {
     $('gateError').textContent = await enter($('name').value.trim());
   } catch (error) {
     $('gateError').textContent = explainError(error);
+  }
+});
+// 닉네임도 잊어서, 새로고침해도 저절로 다시 입장하지 않는다.
+$('logout').addEventListener('click', async () => {
+  $('name').value = myName;
+  $('gateError').textContent = '';
+  myName = '';
+  nameStorage().removeItem('draw-name');
+  showGate(true);
+  try {
+    await store.leave();
+  } catch (error) {
+    toast(explainError(error));
   }
 });
 $('rename').addEventListener('click', () => {

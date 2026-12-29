@@ -4,11 +4,13 @@
 //   enter(name, isAdmin)       접속자 목록에 표시
 //   loginAdmin(pin)            성공하면 true.  isAdmin()은 이미 로그인한 기기인지 확인
 //   watchAdmin(onRevoked)      비밀번호가 바뀌는 등 관리자 권한이 사라지면 호출
-//   logout()                   접속 표시와 관리자 권한을 지운다
+//   leave() / logout()         접속 표시를 지운다 / 관리자 권한까지 지운다
 //   mutate(change)             관리자만. 최신 show를 change로 고쳐 저장. 실패 이유 또는 ''를 돌려준다
+//   watchArchives(onChange, onError) / saveArchive(id, archive)   관리자만. 행사별 최종본. null을 저장하면 삭제
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
 const ROOM_PATH = 'rooms/MAIN';
+const ARCHIVE_PATH = 'history/MAIN';
 
 // Firebase는 빈 값(null, 빈 목록)을 저장하지 않으므로 읽을 때 기본 모양을 채운다.
 function normalizeShow(raw) {
@@ -47,7 +49,7 @@ async function createFirebaseStore(config) {
   const at = path => db.ref(database, path);
   const adminRef = at('admins/' + user.uid);
   let show, entries, online, connected = false, offset = 0;
-  let profile = null, myConnection = null, reportError = () => {}, stopWatching = () => {};
+  let profile = null, myConnection = null, reportError = () => {}, stopWatching = () => {}, stopArchives = () => {};
 
   async function publishProfile() {
     if (!connected || !profile) return;
@@ -111,12 +113,21 @@ async function createFirebaseStore(config) {
       stopWatching();
       stopWatching = db.onValue(adminRef, snap => { if (!snap.exists()) onRevoked(); }, () => onRevoked());
     },
-    async logout() {
-      stopWatching();
+    watchArchives(onChange, onError) {
+      stopArchives();
+      stopArchives = db.onValue(at(ARCHIVE_PATH), snap => onChange(snap.val() || {}), onError);
+    },
+    saveArchive: (id, archive) => db.set(at(`${ARCHIVE_PATH}/${id}`), archive),
+    async leave() {
       profile = null;
       const connection = myConnection;
       myConnection = null;
       if (connection) await db.remove(connection);
+    },
+    async logout() {
+      stopWatching();
+      stopArchives();
+      await this.leave();
       // 이미 권한이 사라졌거나 예전 규칙이면 거부될 수 있다. 화면은 어느 쪽이든 로그아웃된다.
       await db.remove(adminRef).catch(error => { if (!isDenied(error)) throw error; });
     },
@@ -139,7 +150,7 @@ const isDenied = error => /permission.?denied/i.test(`${error?.code || ''} ${err
 
 // 연습 모드: 같은 브라우저의 탭끼리만 공유한다. 탭 하나가 한 사람이고 관리자 비밀번호는 검사하지 않는다.
 function createPracticeStore() {
-  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online' };
+  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives' };
   const EXPIRE_MS = 90000;
   let me = sessionStorage.getItem('draw-me');
   if (!me) {
@@ -148,7 +159,7 @@ function createPracticeStore() {
   }
   const read = key => JSON.parse(localStorage.getItem(key) || '{}');
   const write = (key, value) => { localStorage.setItem(key, JSON.stringify(value)); emit(); };
-  let onChange = () => {}, profile = null;
+  let onChange = () => {}, onArchives = () => {}, profile = null;
 
   function emit() {
     onChange({
@@ -157,6 +168,7 @@ function createPracticeStore() {
       online: Object.entries(read(KEY.online)).map(([id, p]) => ({ id, name: p.name, admin: p.admin })),
       connected: true
     });
+    onArchives(read(KEY.archives));
   }
   function markOnline(isOnline) {
     const map = read(KEY.online);
@@ -188,8 +200,22 @@ function createPracticeStore() {
       return true;
     },
     watchAdmin() {},
+    watchArchives(callback) {
+      onArchives = callback;
+      emit();
+    },
+    async saveArchive(id, archive) {
+      const all = read(KEY.archives);
+      if (archive) all[id] = archive;
+      else delete all[id];
+      write(KEY.archives, all);
+    },
     async logout() {
       sessionStorage.removeItem('draw-admin');
+      onArchives = () => {};
+      await this.leave();
+    },
+    async leave() {
       profile = null;
       markOnline(false);
     },
