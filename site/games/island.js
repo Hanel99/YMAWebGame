@@ -183,7 +183,7 @@ GAMES.island = {
         }).sort((p, q) => p.y - q.y);
         // 1등은 크게 나오면서 폴짝폴짝 뛴다.
         const joyMs = isRevealed ? Math.max(0, revealedMs - DROP_END) : 0;
-        const jump = Math.abs(Math.sin(joyMs / 190)) * 0.09, sway = Math.sin(joyMs / 190) * 0.09;
+        const { jump, sway } = GameTools.joy(joyMs);
         const isMoving = (elapsed > 0 && elapsed < MOVE_MS) || isShuffling;
         for (const { i, f, size, dir, x, y } of spots) {
           ctx.globalAlpha = 1 - f;

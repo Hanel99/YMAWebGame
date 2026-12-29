@@ -13,10 +13,12 @@ const MarbleRun = {
   // ---------- 코스 ----------
   // 장애물 묶음을 무작위로 이어 붙인다. 묶음은 (맨 위 y)를 받아 (맨 아래 y)를 돌려준다.
   createCourse(random, sectionCount, r) {
-    const walls = [], pegs = [], spinners = [];
+    const walls = [], pegs = [], spinners = [], springs = [];
     const range = (from, to) => from + random() * (to - from);
     const sign = () => random() < 0.5 ? -1 : 1;
     const wall = (x1, y1, x2, y2) => walls.push({ x1, y1, x2, y2 });
+    // 트램펄린. 닿으면 면의 반대쪽으로 세게 튕겨 낸다.
+    const spring = (x1, y1, x2, y2, power) => springs.push({ x1, y1, x2, y2, power, hitAt: -9 });
     const peg = (x, y, radius, isBumper = false) => pegs.push({ x, y, radius, isBumper });
     const spinner = (x, y, arm, speed, bars) => spinners.push({ x, y, arm, speed, bars });
     const funnel = (y, x, gap, h) => {
@@ -24,13 +26,62 @@ const MarbleRun = {
       wall(this.WIDTH, y, x + gap / 2, y + h);
     };
     const gap = Math.max(1.5, r * 6);
+    // 장애물을 건너뛰지 못하게, 깔때기 출구 바로 밑에 구슬 하나가 겨우 빠져나갈 틈만 두고 놓는다.
+    const passage = r * 2 + 0.32;
+    const bumperUnder = (x, y, opening, radius) => {
+      const reach = radius + passage, depth = Math.sqrt(Math.max(0.5, reach * reach - opening * opening / 4));
+      peg(x + range(-0.12, 0.12), y + depth, radius, true);
+      return y + depth;
+    };
+    const spinnerUnder = (x, y, arm, speed, bars = 2) => {
+      spinner(x, y + passage + arm, arm, speed, bars);
+      peg(x, y + passage + arm, arm * 0.3, true);   // 날개 사이로 곧장 떨어지지 못하게 막는 축
+      return y + passage + arm * 2;
+    };
+    // 양쪽 벽에서 풍차 어깨까지 비탈을 내려, 어디로 떨어져도 날개 위로 모이게 한다.
+    const spinnerBetween = (x, y, arm, speed) => {
+      const h = 1.8, half = arm * 0.6 + passage * 0.9;
+      funnel(y, x, half * 2, h);
+      const hub = y + h + arm * 0.8;
+      spinner(x, hub, arm, speed, arm > 2 ? 4 : 2);   // 큰 풍차는 날개를 늘려야 사이로 빠지지 않는다
+      peg(x, hub, arm * 0.3, true);
+      // 날개와 벽 사이로 빠지는 길은 벽에 붙은 큰 범퍼로 좁힌다.
+      peg(0, hub + 0.3, Math.min(1.7, x - arm - passage), true);
+      peg(10, hub + 0.3, Math.min(1.7, 10 - x - arm - passage), true);
+      return hub + arm;
+    };
 
     const sections = {
+      // 트램펄린 마당. 가운데에서 양옆으로, 양옆에서 반대편으로 튕겨 서로 엇갈린다.
+      trampolines: y => {
+        const pad = (x, padY, half, tilt) => spring(x - half, padY - tilt, x + half, padY + tilt, range(6, 7.5));
+        wall(0, y, 2.7, y + 1.3);
+        wall(10, y, 7.3, y + 1.3);
+        pad(range(4.7, 5.3), y + 3.2, 1.7, sign() * range(0.15, 0.4));
+        spring(0, y + 5, 2.7, y + 6.1, range(6, 7.5));
+        spring(10, y + 5, 7.3, y + 6.1, range(6, 7.5));
+        pad(range(4.7, 5.3), y + 8.2, 1.8, sign() * range(0.15, 0.4));
+        return y + 9;
+      },
+      // 새총 비탈. 비탈 끝의 트램펄린이 굴러온 구슬을 반대쪽으로 되튕긴다.
+      slingshot: y => {
+        let isLeft = random() < 0.5;
+        for (let i = 0; i < 2; i++) {
+          const at = x => isLeft ? x : 10 - x, length = range(6.6, 7.1);
+          wall(at(0), y, at(length), y + 1.8);
+          spring(at(length + 0.4), y + 4.7, at(10), y + 3.3, range(6.5, 8));
+          isLeft = !isLeft;
+          y += 5.6;
+        }
+        return y - 0.4;
+      },
+      // 못 박힌 판. 벽에도 반쪽 못을 박아 벽을 타고 곧장 떨어지지 못하게 한다.
       pegs: y => {
         const rows = 5 + Math.floor(random() * 3);
         for (let row = 0; row < rows; row++) {
+          if (row % 2) { peg(0, y + row * 1.35, 0.5); peg(10, y + row * 1.35, 0.5); }
           for (let x = row % 2 ? 2 : 1.25; x < 9; x += 1.5) {
-            if (random() < 0.88) peg(x + range(-0.14, 0.14), y + row * 1.35 + range(-0.12, 0.12), 0.17);
+            if (random() < 0.95) peg(x + range(-0.12, 0.12), y + row * 1.35 + range(-0.1, 0.1), 0.2);
           }
         }
         return y + rows * 1.35;
@@ -47,38 +98,44 @@ const MarbleRun = {
         }
         return y;
       },
+      // 깔때기 밑의 큰 범퍼에 부딪혀 갈라진 뒤, 양옆 범퍼에 한 번 더 부딪힌다.
       funnel: y => {
         const x = range(3.5, 6.5);
-        funnel(y, x, gap, 3);
-        peg(x + range(-0.25, 0.25), y + 5, 0.6, true);
-        return y + 6;
+        funnel(y, x, gap, 2.8);
+        const below = bumperUnder(x, y + 2.8, gap, 0.6);
+        for (const side of [-1, 1]) peg(x + side * range(1.5, 1.8), below + 1.5, 0.55, true);
+        return below + 2.3;
       },
+      // 지붕이 양쪽으로 가른 뒤 각자 풍차를 지나고, 다시 모여 가운데 풍차를 지난다.
       spinners: y => {
         const turn = sign();
-        spinner(2.6, y + 1.7, 1.7, turn * range(1.6, 2.8), 2);
-        spinner(7.4, y + 1.7, 1.7, -turn * range(1.6, 2.8), 2);
-        spinner(5 + range(-0.6, 0.6), y + 5, 1.7, sign() * range(1.6, 2.8), 2);
-        return y + 7;
+        wall(0, y, 1.5, y + 0.9);
+        wall(10, y, 8.5, y + 0.9);
+        wall(5, y - 0.2, 3.6, y + 0.9);
+        wall(5, y - 0.2, 6.4, y + 0.9);
+        spinnerUnder(2.55, y + 0.9, 1.7, turn * range(1.8, 3));
+        const below = spinnerUnder(7.45, y + 0.9, 1.7, -turn * range(1.8, 3));
+        const x = range(4.2, 5.8);
+        return spinnerBetween(x, below, 1.8, sign() * range(1.8, 3)) + 0.4;
       },
+      // 엇갈린 범퍼 밭. 홀수 줄은 벽에도 반쪽 범퍼를 붙인다.
       bumpers: y => {
-        const rows = 3 + Math.floor(random() * 2);
+        const rows = 4 + Math.floor(random() * 2);
         for (let row = 0; row < rows; row++) {
-          for (const x of row % 2 ? [3.6, 6.4] : [2.2, 5, 7.8]) peg(x + range(-0.15, 0.15), y + 0.8 + row * 1.9, range(0.5, 0.75), true);
+          for (const x of row % 2 ? [0, 2.5, 5, 7.5, 10] : [1.25, 3.75, 6.25, 8.75]) peg(x, y + 0.6 + row * 1.7 + range(-0.1, 0.1), 0.5, true);
         }
-        return y + rows * 1.9 + 0.4;
+        return y + rows * 1.7;
       },
       diamond: y => {
-        const x = range(4.2, 5.8);
+        const x = range(4.2, 5.8), exit = range(4, 6);
         wall(x, y, x - 2.8, y + 2);
         wall(x, y, x + 2.8, y + 2);
-        funnel(y + 2.4, 5, 3, 1.9);
-        peg(5, y + 5.6, 0.45, true);
-        return y + 6.4;
+        funnel(y + 2.4, exit, gap * 1.2, 2.1);
+        return bumperUnder(exit, y + 4.5, gap * 1.2, 0.8) + 1.3;
       },
       windmill: y => {
         const x = range(4.4, 5.6);
-        spinner(x, y + 3.2, 3.1, sign() * range(1, 1.6), 2);
-        return y + 7;
+        return spinnerBetween(x, y, 2.7, sign() * range(1.7, 2.5)) + 0.4;
       }
     };
 
@@ -93,9 +150,16 @@ const MarbleRun = {
     }
     // 마지막은 좁은 문과 풍차로 역전이 나오기 쉽게 한다.
     funnel(y, 5, gap * 1.2, 2.6);
-    spinner(5, y + 5, 1.6, sign() * 2.2, 2);
-    const finish = y + 8;
-    return { walls, pegs, spinners, finish, floor: finish + 3 };
+    const finish = spinnerUnder(5, y + 2.6, 1.6, sign() * 2.4, 4) + 1.5;
+    return { walls, pegs, spinners, springs, finish, floor: finish + 3 };
+  },
+
+  // bar번째 막대의 방향. 둘은 직각, 넷이면 45도씩 벌어진다. 막대 하나가 날개 두 개다.
+  barAt({ cos, sin }, bar) {
+    if (bar === 0) return [cos, sin];
+    if (bar === 1) return [-sin, cos];
+    const half = Math.SQRT1_2, side = bar === 2 ? 1 : -1;
+    return [(cos - side * sin) * half, (sin + side * cos) * half];
   },
 
   // ---------- 굴리기 ----------
@@ -108,7 +172,7 @@ const MarbleRun = {
     const marbles = Array.from({ length: count }, (_, i) => {
       const row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols);
       const x = WIDTH / 2 + (i % cols - (inRow - 1) / 2) * r * 2.6, y = START_Y - r - row * r * 2.4;
-      return { id: i, x, y, px: x, py: y, vx: (random() - 0.5) * 3, vy: 0, best: y, idle: 0, kicks: 0, ghost: 0, rank: 0 };
+      return { id: i, x, y, px: x, py: y, vx: (random() - 0.5) * 3, vy: 0, best: y, idle: 0, kicks: 0, springs: 0, ghost: 0, rank: 0 };
     });
     // 회전은 매번 같은 각도만큼 돌리는 곱셈으로 계산한다.
     const spinners = course.spinners.map(s => {
@@ -117,11 +181,12 @@ const MarbleRun = {
     });
 
     // 높이 1칸마다 닿을 수 있는 장애물을 모아 둔다.
-    const rows = Array.from({ length: Math.ceil(course.floor) + 2 }, () => ({ walls: [], pegs: [], spinners: [] }));
+    const rows = Array.from({ length: Math.ceil(course.floor) + 2 }, () => ({ walls: [], pegs: [], spinners: [], springs: [] }));
     const register = (kind, item, top, bottom) => {
       for (let i = Math.max(0, Math.floor(top - 0.6)); i <= Math.min(rows.length - 1, Math.floor(bottom + 0.6)); i++) rows[i][kind].push(item);
     };
     for (const w of course.walls) register('walls', w, w.y1, w.y2);
+    for (const s of course.springs) register('springs', s, Math.min(s.y1, s.y2), Math.max(s.y1, s.y2));
     for (const p of course.pegs) register('pegs', p, p.y - p.radius, p.y + p.radius);
     for (const s of spinners) register('spinners', s, s.y - s.arm, s.y + s.arm);
 
@@ -139,6 +204,7 @@ const MarbleRun = {
       const push = -hit * (1 + bounciness) + kick;
       m.vx += nx * push;
       m.vy += ny * push;
+      return true;
     }
     const clamp = (v, min, max) => v < min ? min : v > max ? max : v;
     const THICK = 0.09;
@@ -151,9 +217,18 @@ const MarbleRun = {
         bounce(m, w.x1 + ax * t, w.y1 + ay * t, r + THICK, 0.3);
       }
       for (const p of row.pegs) bounce(m, p.x, p.y, r + p.radius, p.isBumper ? 0.6 : 0.5, 0, 0, p.isBumper ? 1.6 : 0);
+      for (const s of row.springs) {
+        const ax = s.x2 - s.x1, ay = s.y2 - s.y1;
+        const t = clamp(((m.x - s.x1) * ax + (m.y - s.y1) * ay) / (ax * ax + ay * ay), 0, 1);
+        // 내려가지 못하고 거듭 튀면 힘이 줄어 언젠가는 벗어난다.
+        if (bounce(m, s.x1 + ax * t, s.y1 + ay * t, r + THICK, 0.1, 0, 0, s.power / (1 + m.springs * 0.4))) {
+          m.springs++;
+          s.hitAt = sim.time;
+        }
+      }
       for (const s of row.spinners) {
         for (let bar = 0; bar < s.bars; bar++) {
-          const ax = bar ? -s.sin : s.cos, ay = bar ? s.cos : s.sin;
+          const [ax, ay] = MarbleRun.barAt(s, bar);
           const t = clamp((m.x - s.x) * ax + (m.y - s.y) * ay, -s.arm, s.arm);
           bounce(m, s.x + ax * t, s.y + ay * t, r + THICK, 0.3, -ay * t * s.speed, ax * t * s.speed);
         }
@@ -182,7 +257,7 @@ const MarbleRun = {
         m.y += m.vy * STEP;
         if (isDone) continue;
         // 어딘가에 걸려 내려가지 못하면 튕겨 주고, 그래도 안 되면 잠깐 통과시킨다.
-        if (m.y > m.best + 0.2) { m.best = m.y; m.idle = 0; m.kicks = 0; } else m.idle += STEP;
+        if (m.y > m.best + 0.2) { m.best = m.y; m.idle = 0; m.kicks = 0; m.springs = 0; } else m.idle += STEP;
         if (m.idle > 1.8) {
           m.idle = 0.6;
           m.vx = (random() - 0.5) * 9;
@@ -347,6 +422,21 @@ const MarbleRun = {
         };
         if (elapsed < INTRO_MS) line(0, START_Y + 0.09, WIDTH, START_Y + 0.09, '#f4b942'); // 출발 문
         for (const s of course.walls) if (isSeen(s.y1, s.y2)) line(s.x1, s.y1, s.x2, s.y2, '#a9cdc8');
+        for (const s of course.springs) {
+          if (!isSeen(Math.min(s.y1, s.y2) - 1, Math.max(s.y1, s.y2) + 1)) continue;
+          // 맞으면 출렁인다.
+          const age = Math.max(0, sim.time - s.hitAt), wobble = age < 0.6 ? Math.cos(age * 30) * (1 - age / 0.6) * 0.45 : 0;
+          const midX = toX((s.x1 + s.x2) / 2), midY = toY((s.y1 + s.y2) / 2 + wobble);
+          for (const [color, width] of [['#d6408f', 0.3], ['#ff9ad0', 0.12]]) {
+            ctx.beginPath();
+            ctx.moveTo(toX(s.x1), toY(s.y1));
+            ctx.quadraticCurveTo(midX, midY, toX(s.x2), toY(s.y2));
+            ctx.strokeStyle = color;
+            ctx.lineWidth = unit * width;
+            ctx.stroke();
+          }
+          for (const [x, y] of [[s.x1, s.y1], [s.x2, s.y2]]) GameTools.ball(ctx, toX(x), toY(y), unit * 0.17, '#fff');
+        }
         for (const p of course.pegs) {
           if (!isSeen(p.y - 1, p.y + 1)) continue;
           GameTools.ball(ctx, toX(p.x), toY(p.y), p.radius * unit, p.isBumper ? '#e8705f' : '#a9cdc8');
@@ -354,8 +444,10 @@ const MarbleRun = {
         }
         for (const s of sim.spinners) {
           if (!isSeen(s.y - s.arm, s.y + s.arm)) continue;
-          line(s.x - s.cos * s.arm, s.y - s.sin * s.arm, s.x + s.cos * s.arm, s.y + s.sin * s.arm, '#f4b942');
-          line(s.x + s.sin * s.arm, s.y - s.cos * s.arm, s.x - s.sin * s.arm, s.y + s.cos * s.arm, '#f4b942');
+          for (let bar = 0; bar < s.bars; bar++) {
+            const [ax, ay] = this.barAt(s, bar);
+            line(s.x - ax * s.arm, s.y - ay * s.arm, s.x + ax * s.arm, s.y + ay * s.arm, '#f4b942');
+          }
           GameTools.ball(ctx, toX(s.x), toY(s.y), unit * 0.16, '#fff');
         }
 

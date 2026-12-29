@@ -6,9 +6,10 @@
 // Math.sin, Math.hypot 등을 쓰지 않는다. (사칙연산과 Math.sqrt는 어디서나 같다. 그리기에는 써도 된다.)
 const InkBattle = {
   STEP_MS: 1000 / 30,
-  LIMIT_MS: 56000,
+  LIMIT_MS: 45000,
   INTRO_MS: 1500,
-  COVER_MS: 3200,      // 끝나기 전 이만큼 동안 잉크가 화면을 덮어 결과를 가린다
+  FINISH_MS: 1500,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
+  REVEAL_MS: 1700,     // 공개한 뒤 띠가 걷히고 우승자가 크게 나올 때까지의 시간
   GOAL: { area: 10, clam: 8 },
   ZONE: 0.17,          // 가운데 영역의 중심에서 변까지 거리. 경기장은 한 변이 1인 정사각형
 
@@ -18,7 +19,7 @@ const InkBattle = {
     const SPEED = 0.19, RANGE = 0.2, RESPAWN = 2.4, HP = 3;
     const crowd = Math.sqrt(count / 6);   // 붐빌수록 덜 쏘게 해 난장판이 되지 않게 한다
     const clampPos = v => Math.max(0.03, Math.min(0.97, v));
-    const sim = { mode, time: 0, holder: null, winner: null, clams: [], shots: [], splats: [], agents: [] };
+    const sim = { mode, time: 0, holder: null, winner: null, clams: [], shots: [], splats: [], kills: [], agents: [] };
 
     for (let i = 0; i < count; i++) {
       // 테두리를 따라 고르게 놓는다.
@@ -65,6 +66,8 @@ const InkBattle = {
     function kill(victim, killer) {
       victim.dead = RESPAWN;
       sim.splats.push({ x: victim.x, y: victim.y, by: killer.id, who: victim.id, at: sim.time });
+      sim.kills.unshift({ by: killer.id, who: victim.id, at: sim.time });   // 최근 것이 앞
+      if (sim.kills.length > 8) sim.kills.pop();
       onPaint(victim.x, victim.y, 0.075, killer.id);
       if (mode === 'clam') {
         for (let i = 0; i < victim.score; i++) addClam(victim.x + (random() - 0.5) * 0.44, victim.y + (random() - 0.5) * 0.44);
@@ -85,8 +88,8 @@ const InkBattle = {
       }
       a.cool = (0.42 + random() * 0.25) * (1 + crowd * 0.55);
       if (!target) { a.cool *= 0.4; return; }
-      // 1분을 넘기지 않도록, 시간이 지날수록 앞선 사람이 잘 버틴다.
-      const late = Math.max(0, sim.time - 26) / 6;
+      // 40초를 넘기지 않도록, 시간이 지날수록 앞선 사람이 잘 버틴다.
+      const late = Math.max(0, sim.time - 16) / 5;
       const isLeading = mode === 'area' ? sim.holder === target.id : target.score >= GOAL - 4;
       const chance = (0.38 + a.skill * 0.3) * (isLeading ? 1 / (1 + late * late) : 1)
         * (mode === 'clam' && late === 0 ? 1 + target.score * 0.12 : 1);
@@ -176,7 +179,7 @@ const InkBattle = {
     const key = [mode, count, seed].join('/');
     if (this.plans.has(key)) return this.plans.get(key);
     let best = null;
-    for (let i = 0; i < 8 || (!best && i < 60); i++) {
+    for (let i = 0; i < 14 || (!best && i < 60); i++) {
       const simSeed = (seed + i * 7919) >>> 0;
       const sim = this.createSim(mode, count, simSeed);
       let steps = 0;
@@ -184,7 +187,7 @@ const InkBattle = {
       if (sim.winner === null) continue;
       const seconds = steps * this.STEP_MS / 1000;
       const rival = Math.max(0, ...sim.agents.filter(a => a.id !== sim.winner).map(a => a.score)) / this.GOAL[mode];
-      const penalty = Math.max(0, 28 - seconds) + Math.max(0, seconds - 48) * 2 + Math.max(0, 0.6 - rival) * 20;
+      const penalty = Math.max(0, 27.5 - seconds) * 3 + Math.max(0, seconds - 35.5) * 4 + Math.max(0, 0.6 - rival) * 20;
       if (!best || penalty < best.penalty) best = { simSeed, steps, winner: sim.winner, penalty, rival };
       if (penalty === 0) break;
     }
@@ -193,12 +196,13 @@ const InkBattle = {
   },
 
   durationMs(mode, count, seed) {
-    return this.INTRO_MS + this.plan(mode, count, seed).steps * this.STEP_MS + 300;
+    return this.INTRO_MS + this.plan(mode, count, seed).steps * this.STEP_MS + this.FINISH_MS;
   },
 
   // ---------- 그리기 ----------
   hue: i => (i * 137.5 + 15) % 360,
   paintColor(i) { return `hsl(${this.hue(i)} 78% 58%)`; },
+  lightColor(i) { return `hsl(${this.hue(i)} 90% 76%)`; },   // 어두운 바탕에 쓰는 글자
   bodyColor(i) { return `hsl(${this.hue(i)} 70% 24%)`; },
 
   drawClam(ctx, x, y, size, color = '#fff6dc') {
@@ -219,8 +223,48 @@ const InkBattle = {
     ctx.stroke();
   },
 
+  // 화면을 이리저리 감는 FINISH! 띠. shown: 감긴 정도, gone: 걷힌 정도 (0~1)
+  drawTapes(ctx, w, h, shown, gone, ms) {
+    // 왼쪽 끝 높이, 오른쪽 끝 높이, 두께, 들어오는 방향 (높이와 두께는 화면 높이에 대한 비율)
+    const tapes = [[0.76, 0.98, 0.1, 1], [0.56, 0.02, 0.12, -1], [0.18, 0.52, 0.13, 1], [0.86, 0.5, 0.16, -1]];
+    const ease = v => 1 - (1 - v) ** 3, clamp = v => Math.max(0, Math.min(1, v));
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.clip();
+    tapes.forEach(([from, to, thick, side], i) => {
+      const inPart = ease(clamp(shown * 1.6 - i * 0.2)), outPart = ease(clamp(gone * 1.6 - i * 0.2));
+      if (inPart <= 0 || outPart >= 1) return;
+      const length = Math.hypot(w, (to - from) * h) + 80, band = thick * h;
+      ctx.save();
+      ctx.translate(w / 2, (from + to) / 2 * h);
+      ctx.rotate(Math.atan2((to - from) * h, w));
+      // 들어온 방향 그대로 지나가며 걷힌다.
+      const a = -length / 2 + length * (side > 0 ? outPart : 1 - inPart), b = -length / 2 + length * (side > 0 ? inPart : 1 - outPart);
+      ctx.fillStyle = '#00000040';
+      ctx.fillRect(a, -band / 2 + 4, b - a, band);
+      ctx.beginPath();
+      ctx.rect(a, -band / 2, b - a, band);
+      ctx.clip();
+      ctx.fillStyle = '#a5cf3c';
+      ctx.fillRect(a, -band / 2, b - a, band);
+      ctx.fillStyle = '#b6dc55';
+      ctx.fillRect(a, -band / 2, b - a, band * 0.16);
+      ctx.fillStyle = '#97c02f';
+      const size = band * 0.62, gap = size * 6.2, slide = side * ms * 0.012 * thick * 8;
+      for (let k = -1; k * gap < length + gap * 2; k++) {
+        const x = -length / 2 + k * gap + slide % gap;
+        for (let j = 0; j < 3; j++) ctx.fillRect(x + gap / 2 + j * size * 0.28 - size * 0.3, -band * 0.22, size * 0.12, band * 0.44);
+      }
+      ctx.transform(1, 0, -0.14, 1, 0, 0);
+      for (let k = -1; k * gap < length + gap * 2; k++) GameTools.text(ctx, 'FINISH!', -length / 2 + k * gap + slide % gap, band * 0.04, size, '#14200a');
+      ctx.restore();
+    });
+    ctx.restore();
+  },
+
   createScene(mode, { participants, winner, seed }) {
-    const { INTRO_MS, COVER_MS, STEP_MS, GOAL, ZONE } = this;
+    const { INTRO_MS, STEP_MS, GOAL, ZONE } = this;
     const count = participants.length, isClam = mode === 'clam', isStarted = winner !== undefined;
     const dice = GameTools.random(seed ^ 0x5bd1e995);   // 자리 배정과 장식용
     const cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols);
@@ -256,14 +300,11 @@ const InkBattle = {
       paint.fill();
     };
     const sim = plan ? this.createSim(mode, count, plan.simSeed, onPaint) : null;
-    const blobs = Array.from({ length: 42 }, (_, i) => ({
-      x: (i % 6 + 0.2 + dice() * 0.6) / 6, y: (Math.floor(i / 6) + 0.2 + dice() * 0.6) / 7, delay: dice() * 0.6, tint: i % 3
-    }));
     const clamp = v => Math.max(0, Math.min(1, v));
     let steps = 0;
 
     return {
-      draw: (ctx, w, h, elapsed, isRevealed) => {
+      draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
         const endMs = plan ? INTRO_MS + plan.steps * STEP_MS : Infinity;
         const simMs = plan ? Math.min(plan.steps * STEP_MS, Math.max(0, elapsed - INTRO_MS)) : 0;
         const targetSteps = plan ? Math.min(plan.steps, isRevealed ? plan.steps : Math.ceil(simMs / STEP_MS - 1e-6)) : 0;
@@ -328,31 +369,33 @@ const InkBattle = {
           return { a, person, x: toX(wait.x + (x - wait.x) * move), y: toY(wait.y + (y - wait.y) * move) };
         }).sort((p, q) => p.y - q.y);
         const isWinner = person => isRevealed && person === winner;
+        const isOver = elapsed >= endMs;
+        // 공개하면 띠가 걷힌 뒤 우승자가 가운데로 나오며 커진다. 그동안 나머지는 흐려진다.
+        const closeUp = isRevealed ? clamp((revealedMs - 700) / (this.REVEAL_MS - 700)) : 0, zoom = closeUp * closeUp * (3 - 2 * closeUp);
         for (const { a, person, x, y } of bodies) {
-          const bodySize = isWinner(person) ? size * 1.7 : size;
-          ctx.globalAlpha = isRevealed && !isWinner(person) ? 0.35 : a.safe > 0 ? 0.6 : 1;
+          if (isWinner(person)) continue;
+          ctx.globalAlpha = (a.safe > 0 && !isOver ? 0.6 : 1) * (1 - 0.65 * zoom);
           ctx.fillStyle = this.paintColor(person);
           ctx.strokeStyle = GameTools.INK;
           ctx.lineWidth = sim?.holder === a.id ? 3 : 1;
           ctx.beginPath();
-          ctx.ellipse(x, y, bodySize * 0.36, bodySize * 0.15, 0, 0, Math.PI * 2);
+          ctx.ellipse(x, y, size * 0.36, size * 0.15, 0, 0, Math.PI * 2);
           ctx.fill();
           ctx.stroke();
-          const isMoving = elapsed > 0 && (move < 1 || a.moving);
-          GameTools.person(ctx, x, y, bodySize, this.bodyColor(person), person + elapsed / 75, isWinner(person) ? 'cheer' : isMoving ? 'run' : 'ready');
+          const isMoving = elapsed > 0 && !isOver && (move < 1 || a.moving);
+          GameTools.person(ctx, x, y, size, this.bodyColor(person), person + elapsed / 75, isMoving ? 'run' : 'ready');
         }
         for (const { a, person, x, y } of bodies) {
-          if (isRevealed && !isWinner(person)) continue;
-          const bodySize = isWinner(person) ? size * 1.7 : size;
-          ctx.globalAlpha = 1;
-          if (isWinner(person) && isClam) this.drawClam(ctx, x, y - bodySize * 1.2, bodySize * 0.7, '#f4b942');
-          if (isClam && a.score > 0 && !isRevealed) {
+          if (isWinner(person)) continue;
+          ctx.globalAlpha = 1 - zoom;
+          if (ctx.globalAlpha <= 0) continue;
+          if (isClam && a.score > 0) {
             this.drawClam(ctx, x + size * 0.42, y - size * 0.45, size * 0.38, a.score >= 5 ? '#f4b942' : '#fff6dc');
             GameTools.text(ctx, String(a.score), x + size * 0.42, y - size * 0.45, size * 0.34, GameTools.INK);
           }
-          if (named.has(a.id) || isWinner(person)) {
-            const tagY = Math.max(top + 12, y - bodySize * (isWinner(person) && isClam ? 1.8 : 1.12));
-            GameTools.tag(ctx, participants[person].name, Math.min(x, left + arenaW - 24), tagY, isWinner(person) ? 18 : Math.max(9, Math.min(13, size * 0.34)), left + arenaW, isWinner(person));
+          if (named.has(a.id)) {
+            const tagY = Math.max(top + 12, y - size * 1.12);
+            GameTools.tag(ctx, participants[person].name, Math.min(x, left + arenaW - 24), tagY, Math.max(9, Math.min(13, size * 0.34)), left + arenaW);
           }
         }
 
@@ -366,11 +409,43 @@ const InkBattle = {
           ctx.stroke();
           GameTools.text(ctx, '×', toX(splat.x), toY(splat.y) - size * p * 0.6, size * 0.9, GameTools.INK);
         }
+        ctx.globalAlpha = 1;
+
+        // 우승자: 자기 잉크 위에서 폴짝폴짝 뛰며 좋아한다.
+        const hero = isRevealed && bodies.find(({ person }) => isWinner(person));
+        if (hero) {
+          const mix = (a, b) => a + (b - a) * zoom;
+          const joyMs = Math.max(0, revealedMs - 900), { jump, sway } = GameTools.joy(joyMs);
+          const big = mix(size, Math.min(arenaH * 0.46, arenaW * 0.6));
+          const x = mix(hero.x, left + arenaW / 2), ground = mix(hero.y, top + arenaH * 0.88), y = ground - jump * big;
+          ctx.fillStyle = '#10202b';
+          ctx.globalAlpha = 0.45 * zoom;
+          ctx.fillRect(left, top, arenaW, arenaH);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = this.paintColor(winner);
+          ctx.strokeStyle = GameTools.INK;
+          ctx.lineWidth = 2;
+          ctx.beginPath();
+          ctx.ellipse(x, ground, big * 0.5, big * 0.14, 0, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.stroke();
+          ctx.save();
+          ctx.translate(x, y);
+          ctx.rotate(sway);
+          // 어두워진 바탕에서도 보이도록 밝은 색으로 그린다.
+          GameTools.person(ctx, 0, 0, big, zoom > 0 ? this.paintColor(winner) : this.bodyColor(winner), 0, joyMs > 0 ? 'cheer' : 'ready');
+          if (isClam) this.drawClam(ctx, 0, -big * 1.18, big * 0.36, '#f4b942');
+          ctx.restore();
+          const nameSize = Math.min(28, (arenaW - 16) / GameTools.widthOf(ctx, participants[winner].name));
+          GameTools.tag(ctx, participants[winner].name, x, Math.max(top + 18, y - big * (isClam ? 1.6 : 1.16)), mix(Math.min(13, size * 0.34), nameSize), left + arenaW, true);
+          GameTools.confetti(ctx, left + arenaW, h, joyMs - 400);
+        }
         ctx.restore();
         ctx.globalAlpha = 1;
 
         // 오른쪽 순위: 많이 모은 순서로 다섯 명
-        const px = w - panelW - 2, rowH = Math.min(46, (h - 56) / 5), mid = px + panelW / 2;
+        const px = w - panelW - 2, logRowH = 23, logRows = h >= 400 ? 5 : 3, logH = 24 + logRows * logRowH;
+        const rowH = Math.min(46, (h - 60 - logH) / 5), mid = px + panelW / 2;
         GameTools.box(ctx, px, top, panelW, 44 + rowH * 5, 10, '#17443f');
         GameTools.text(ctx, isClam ? '바지락' : '카운트', mid, top + 14, 14, '#fff');
         GameTools.text(ctx, `먼저 ${GOAL[mode]}${isClam ? '개' : ''}`, mid, top + 31, 11, '#a9cdc8');
@@ -389,26 +464,31 @@ const InkBattle = {
           GameTools.text(ctx, String(Math.floor(a.score + 1e-6)), px + panelW - 16, y + rowH / 2 - 3, 16, color);
         });
 
-        if (isRevealed || !plan) return;
-        const cover = clamp((elapsed - (endMs - COVER_MS)) / (COVER_MS - 500));
-        if (cover <= 0) return;
+        // 점수 아래: 누가 누구를 쓰러뜨렸는지. 새 기록이 위에서 밀고 들어온다.
+        const logTop = top + 44 + rowH * 5 + 5;
+        GameTools.box(ctx, px, logTop, panelW, logH, 10, '#17443f');
+        GameTools.text(ctx, '킬 로그', mid, logTop + 12, 12, '#a9cdc8');
+        const kills = (sim?.kills || []).slice(0, logRows);
+        const slide = kills.length ? 1 - clamp((sim.time - kills[0].at) / 0.2) : 0;
         ctx.save();
         ctx.beginPath();
-        ctx.rect(0, 0, w, h);
+        ctx.rect(px, logTop + 21, panelW, logH - 21);
         ctx.clip();
-        for (const blob of blobs) {
-          const grow = clamp((cover - blob.delay) / 0.4);
-          if (grow <= 0) continue;
-          ctx.fillStyle = ['#17443f', '#1d524c', '#123632'][blob.tint];
-          ctx.beginPath();
-          ctx.arc(blob.x * w, blob.y * h, Math.max(w / 6, h / 7) * 1.25 * Math.sqrt(grow), 0, Math.PI * 2);
-          ctx.fill();
-        }
-        if (cover >= 1) { ctx.fillStyle = '#17443f'; ctx.fillRect(0, 0, w, h); }
-        ctx.globalAlpha = cover;
-        GameTools.text(ctx, '?', w / 2, h * 0.45, Math.min(w, h) * 0.3, '#ffd36b');
-        GameTools.text(ctx, '과연 누가 이겼을까?', w / 2, h * 0.68, Math.min(20, w * 0.055), '#fff');
+        kills.forEach(({ by, who }, i) => {
+          const y = logTop + 21 + logRowH * (i + 0.5 - slide), nameW = (panelW - 26) / 2;
+          if (i === 0) GameTools.box(ctx, px + 4, y - logRowH / 2 + 1, panelW - 8, logRowH - 2, 5, '#2b716b');
+          ctx.globalAlpha = 1 - i * 0.08;
+          GameTools.name(ctx, participants[personAt[by]].name, px + 6 + nameW / 2, y, nameW, logRowH - 4, this.lightColor(personAt[by]), 12);
+          GameTools.text(ctx, '▶', mid, y, 9, '#fff');
+          GameTools.name(ctx, participants[personAt[who]].name, px + panelW - 6 - nameW / 2, y, nameW, logRowH - 4, '#c3d3d0', 12);
+        });
         ctx.restore();
+
+        // 싸움이 끝나는 순간 FINISH! 띠가 화면을 감고, 공개하면 걷힌다.
+        if (isOver) {
+          this.drawTapes(ctx, w, h, isRevealed ? 1 : clamp((elapsed - endMs) / 700), isRevealed ? clamp(revealedMs / 700) : 0,
+            elapsed - endMs + (isRevealed ? revealedMs : 0));
+        }
       }
     };
   }
@@ -417,6 +497,7 @@ const InkBattle = {
 // 가운데 영역을 차지한 사람의 카운트가 1초에 1씩 오른다. 쓰러뜨리면 빼앗고, 쓰러진 사람은 부활해 다시 온다.
 GAMES.area = {
   title: '영역 점령',
+  revealMs: InkBattle.REVEAL_MS,
   durationMs: (count, seed) => InkBattle.durationMs('area', count, seed),
   create: game => InkBattle.createScene('area', game)
 };
@@ -424,6 +505,7 @@ GAMES.area = {
 // 바지락을 주워 모은다. 쓰러지면 가진 것을 모두 떨어뜨린다. 먼저 8개를 모아 왕바지락을 만들면 이긴다.
 GAMES.clam = {
   title: '바지락 모으기',
+  revealMs: InkBattle.REVEAL_MS,
   durationMs: (count, seed) => InkBattle.durationMs('clam', count, seed),
   create: game => InkBattle.createScene('clam', game)
 };

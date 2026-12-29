@@ -119,6 +119,11 @@ const GameTools = {
     ctx.fill();
   },
 
+  // 우승자가 폴짝폴짝 뛰는 정도. jump: 키에 대한 높이의 비율, sway: 기우는 각도
+  joy(ms) {
+    return { jump: Math.abs(Math.sin(ms / 190)) * 0.09, sway: Math.sin(ms / 190) * 0.09 };
+  },
+
   // 위에서 계속 떨어지는 색종이. ms: 뿌리기 시작한 뒤 지난 시간
   confetti(ctx, w, h, ms) {
     if (ms <= 0) return;
