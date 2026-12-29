@@ -1,12 +1,13 @@
 // 무너지는 땅 게임. 4x4 땅이 좌우, 상하로 절반씩 네 번 무너지고 한 칸만 남는다.
 // 인원에 따라 땅 크기와 횟수를 바꾼다: 2x2에서 두 번(3명 이하)부터 8x8에서 여섯 번(33명 이상)까지.
 // 땅이 무너질 때마다 남은 사람들이 남은 땅 안에서 다시 섞인다.
-// 마지막 두 명이 남으면 멈추고, 공개할 때 한쪽이 무너진다.
+// 마지막 두 명이 남으면 멈추고, 공개하면 땅이 떨리다가 2등 쪽이 무너지고, 1등이 크게 나온다.
 GAMES.island = {
   title: '무너지는 땅',
   MOVE_MS: 1500,
   CUT_MS: 4500,
   FINAL_MS: 2300,
+  revealMs: 3200,
   cutCount: count => count <= 3 ? 2 : count === 4 ? 3 : count <= 16 ? 4 : count <= 32 ? 5 : 6,
   durationMs(count) { return this.MOVE_MS + (this.cutCount(count) - 1) * this.CUT_MS + this.FINAL_MS; },
 
@@ -81,6 +82,7 @@ GAMES.island = {
   create({ participants, winner, seed }) {
     const { MOVE_MS, CUT_MS, FINAL_MS } = this;
     const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850, SHUFFLE_END = 4300;
+    const TREMBLE = 1600, DROP_END = 2300, CLOSE_UP = 3200;   // 공개한 뒤 떨림, 2등 추락, 1등 확대가 끝나는 때
     const count = participants.length;
     const { start, tiles, cuts, stages, turns, fellAt } = this.plan(count, winner, seed);
     const clamp = v => Math.max(0, Math.min(1, v));
@@ -107,15 +109,15 @@ GAMES.island = {
     });
 
     return {
-      draw(ctx, w, h, elapsed, isRevealed) {
+      draw(ctx, w, h, elapsed, isRevealed, revealedMs) {
         const time = Math.max(0, elapsed - MOVE_MS);
         const k = Math.min(cuts.length - 1, Math.floor(time / CUT_MS)), t = time - k * CUT_MS;
         const isFinal = k === cuts.length - 1;
-        const fall = isRevealed ? 1 : isFinal ? 0 : clamp((t - FALL_START) / (FALL_END - FALL_START));
+        const fall = isRevealed ? clamp((revealedMs - TREMBLE) / (DROP_END - TREMBLE)) : isFinal ? 0 : clamp((t - FALL_START) / (FALL_END - FALL_START));
         const move = smooth(clamp(elapsed / MOVE_MS));
 
         // 땅이 무너지면 사람들이 섞이는 동안 남은 땅으로 옮겨 가며 화면을 가득 채운다. 칸은 화면 비율에 맞춰 늘어난다.
-        const zoom = isRevealed ? 1 : isFinal ? 0 : smooth(clamp((t - FALL_END) / (SHUFFLE_END - FALL_END)));
+        const zoom = isRevealed ? smooth(clamp((revealedMs - DROP_END) / (CLOSE_UP - DROP_END))) : isFinal ? 0 : smooth(clamp((t - FALL_END) / (SHUFFLE_END - FALL_END)));
         const { before, keep } = cuts[k];
         const mix = (p, q, v) => p + (q - p) * v;
         const viewW = mix(before.w, keep.w, zoom), viewH = mix(before.h, keep.h, zoom);
@@ -134,6 +136,12 @@ GAMES.island = {
           warned = tile => (isFinal && p > 0.85) || cuts[k].dropTiles.includes(tile) === isDropSide;
         }
 
+        // 공개하면 어느 쪽이 무너질지 모르게 양쪽 땅이 함께 점점 세게 떨린다.
+        const isTrembling = isRevealed && revealedMs < TREMBLE;
+        if (isTrembling) warned = () => true;
+        const shakeOf = (tile, amount) => Math.sin((elapsed + (isRevealed ? revealedMs : 0)) / 18 + tile) * unit * amount;
+        const tremble = isTrembling ? 0.012 + 0.035 * (revealedMs / TREMBLE) ** 2 : 0.012;
+
         ctx.save();
         ctx.beginPath();
         ctx.rect(0, 0, w, h);
@@ -145,7 +153,7 @@ GAMES.island = {
           if (f >= 1) continue;
           const c = tile % 8, r = Math.floor(tile / 8), shrink = 1 - f * 0.5;
           const tileW = (unitX - unit * 0.05) * shrink, tileH = (unitY - unit * 0.07) * shrink;
-          const shake = warned?.(tile) ? Math.sin(elapsed / 18 + tile) * unit * 0.012 : 0;
+          const shake = warned?.(tile) ? shakeOf(tile, tremble) : 0;
           const x = toX(c + 0.5) - tileW / 2 + shake, y = toY(r + 0.5) - tileH / 2 + f * f * unit * 0.5;
           ctx.globalAlpha = 1 - f;
           GameTools.box(ctx, x, y + unit * 0.05, tileW, tileH, unit * 0.1, '#5b4a35');
@@ -169,23 +177,30 @@ GAMES.island = {
         const spots = visible.map(person => {
           const { i, cut } = person, at = locate(person);
           const f = cut === k ? fall : 0;
-          const size = at.size * unit * (1 - f * 0.5);
-          return { i, f, size, dir: at.dir, x: toX(at.x), y: toY(at.y) + size * 0.55 + f * f * unit * 0.5 };
+          const size = at.size * unit * (1 - f * 0.5) * (isRevealed ? 1 + 0.2 * zoom : 1);
+          const shake = isTrembling ? shakeOf(stages[k][i], tremble) : 0;
+          return { i, f, size, dir: at.dir, x: toX(at.x) + shake, y: toY(at.y) + size * 0.55 + f * f * unit * 0.5 };
         }).sort((p, q) => p.y - q.y);
+        // 1등은 크게 나오면서 폴짝폴짝 뛴다.
+        const joyMs = isRevealed ? Math.max(0, revealedMs - DROP_END) : 0;
+        const jump = Math.abs(Math.sin(joyMs / 190)) * 0.09, sway = Math.sin(joyMs / 190) * 0.09;
         const isMoving = (elapsed > 0 && elapsed < MOVE_MS) || isShuffling;
         for (const { i, f, size, dir, x, y } of spots) {
           ctx.globalAlpha = 1 - f;
-          const pose = isRevealed ? 'cheer' : f > 0 ? 'cheer' : isMoving ? 'run' : 'ready';
+          const pose = joyMs > 0 || f > 0 ? 'cheer' : isMoving ? 'run' : 'ready';
           ctx.save();
-          ctx.translate(x, 0);
+          ctx.translate(x, y - jump * size);
+          ctx.rotate(sway);
           if (isMoving && dir < 0) ctx.scale(-1, 1); // 왼쪽으로 달릴 때는 뒤집는다
-          GameTools.person(ctx, 0, y, size, GameTools.ink(i), i + elapsed / 75, pose);
+          GameTools.person(ctx, 0, 0, size, GameTools.ink(i), i + elapsed / 75, pose);
           ctx.restore();
         }
         for (const { i, f, size, x, y } of spots) {
           ctx.globalAlpha = 1 - f;
-          GameTools.tag(ctx, participants[i].name, x, y - size * 1.12, isRevealed ? 26 : Math.max(9, Math.min(20, size * 0.3)), w, isRevealed || isFinal);
+          const tagSize = Math.max(9, Math.min(20, size * 0.3));
+          GameTools.tag(ctx, participants[i].name, x, y - size * (1.12 + jump), isRevealed ? mix(tagSize, 28, zoom) : tagSize, w, isRevealed || isFinal);
         }
+        GameTools.confetti(ctx, w, h, joyMs - 400);
         ctx.restore();
         ctx.globalAlpha = 1;
       }

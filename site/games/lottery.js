@@ -5,7 +5,9 @@
 //   title       게임 이름. 화면에는 "로또 게임!"처럼 나온다
 //   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 판마다 다르면 durationMs(인원, seed) 함수로 만든다
 //   create({ participants, winner, seed })
-//     → { draw(ctx, 너비, 높이, 지난시간ms, 공개했는지) }
+//     → { draw(ctx, 너비, 높이, 지난시간ms, 공개했는지, 공개한 뒤 지난시간ms) }
+//   revealMs    (선택) 공개 연출의 길이. 이 시간이 지나야 문구와 당첨자 표에 결과가 나온다.
+//               지정하면 공개한 뒤에도 계속 그려지므로, 연출이 끝난 뒤의 움직임도 넣을 수 있다
 // 당첨자(winner, 0부터)는 미리 정해져 온다. 게임은 그 결과로 끝나는 장면을 보여 주기만 한다.
 // 공개하기 전에는 누가 뽑혔는지 화면에 드러나지 않게 한다.
 // 모든 화면이 같은 장면을 보도록 Math.random 대신 GameTools.random(seed)를 쓴다.
@@ -14,14 +16,14 @@
 // 참가자가 확정되면 시작 전에도 지난시간 0으로 그려지며, 이때 winner는 아직 없다.
 GAMES.lottery = {
   title: '로또',
-  durationMs: 8000,
+  durationMs: 10000,
 
   create({ participants, winner, seed }) {
     const STEP_MS = 1000 / 60;
     const HIDE_END = 3000;
     const MIX_END = 6000;
-    const EXIT_START = 6500;
-    const EXIT_END = 7600;
+    const EXIT_START = 8500;   // 섞기를 멈추고 공이 가라앉아 잠잠해질 때까지 기다린다
+    const EXIT_END = 9600;
     const count = participants.length;
     // 통의 반지름을 1로 두고 계산한다. 인원이 많을수록 공이 작아진다.
     const r = Math.min(0.13, Math.sqrt(0.3 / Math.max(1, count)));
@@ -89,7 +91,8 @@ GAMES.lottery = {
         }
         const R = Math.min(h * 0.37, w * 0.46);
         const cx = w / 2, cy = h * 0.03 + R;
-        const isPicking = elapsed >= MIX_END;
+        // 뽑기 직전에 남은 공들이 흐려진다.
+        const dim = Math.max(0, Math.min(1, (elapsed - (EXIT_START - 400)) / 400));
 
         ctx.fillStyle = '#17443f';
         ctx.fillRect(cx - R * 0.2, cy + R * 0.94, R * 0.4, R * 0.22);
@@ -103,7 +106,7 @@ GAMES.lottery = {
         const shown = balls.map((b, i) => ({ x: cx + b.x * R, y: cy + b.y * R, i }))
           .filter(({ i }) => !(i === winner && elapsed >= EXIT_START));
         for (const { x, y, i } of shown) {
-          ctx.globalAlpha = isPicking ? 0.35 : 1;
+          ctx.globalAlpha = 1 - 0.65 * dim;
           if (hidden < 1) GameTools.ball(ctx, x, y, r * R, GameTools.color(i));
           ctx.globalAlpha *= hidden;
           GameTools.ball(ctx, x, y, r * R, '#d6dfe6');

@@ -57,20 +57,31 @@ function keepPracticeLinks() {
   for (const a of document.querySelectorAll('a[data-page]')) a.href += '?practice';
 }
 
+// 공개 연출이 끝나기 전에는 당첨자를 뺀 내용을 돌려준다. 표나 문구가 연출보다 먼저 결과를 알려 주지 않게 한다.
+function hideWinner(next) {
+  const { game, rounds } = next.show;
+  if (!Stage.isRevealing(game, rounds)) return next;
+  const { winner, ...round } = rounds[game.roundId];
+  return { ...next, show: { ...next.show, rounds: { ...rounds, [game.roundId]: round }, game: { ...game, revealedAt: winner.at } } };
+}
+
 async function boot(onReady, onRender) {
   keepPracticeLinks();
   try {
     store = await createStore();
-    let isFirst = true;
-    store.start(next => {
-      view = next;
+    let isFirst = true, revealTimer;
+    const receive = next => {
+      view = hideWinner(next);
+      clearTimeout(revealTimer);
+      if (view !== next) revealTimer = setTimeout(() => receive(next), Stage.revealLeft(view.show.game, view.show.rounds) + 20);
       $('connection').textContent = store.mode === 'practice' ? '연습 모드' : next.connected ? '연결됨' : '다시 연결하는 중';
       if (isFirst) {
         isFirst = false;
         Promise.resolve(onReady()).catch(fail);
       }
       onRender();
-    }, fail);
+    };
+    store.start(receive, fail);
   } catch (error) {
     fail(error);
   }
@@ -154,7 +165,7 @@ const Stage = {
     $('participantArea').hidden = participants.length === 0;
     $('participantCount').textContent = `참가자 ${participants.length}명`;
     $('participants').replaceChildren(...participants.map((p, i) => {
-      const isWinner = game.phase === 'revealed' && i === game.winner;
+      const isWinner = game.phase === 'revealed' && !this.isRevealing(game, show.rounds) && i === game.winner;
       return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
         p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
     }));
@@ -188,13 +199,23 @@ const Stage = {
       case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
       case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
       case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다' : '추첨하고 있습니다';
-      case 'revealed': return person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
+      case 'revealed': return this.isRevealing(game, show.rounds) ? '당첨자를 공개합니다!' : person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
     }
     return '';
   },
 
   isPickFinished: game => store.now() >= game.pickedAt + GamePicker.duration(game.candidates),
   isFinished: game => store.now() >= game.startedAt + gameDuration(game),
+
+  // 공개한 뒤 흐른 시간. 공개 시각은 당첨 기록에 있고, 연출 중에는 hideWinner가 game으로 옮겨 둔다.
+  revealElapsed(game, rounds) {
+    const at = game.revealedAt ?? rounds[game.roundId]?.winner?.at;
+    return at === undefined ? GAMES[game.type]?.revealMs || 0 : Math.max(0, store.now() - at);
+  },
+  revealLeft(game, rounds) {
+    return game?.phase === 'revealed' ? Math.max(0, (GAMES[game.type]?.revealMs || 0) - this.revealElapsed(game, rounds)) : 0;
+  },
+  isRevealing(game, rounds) { return this.revealLeft(game, rounds) > 0; },
 
   draw() {
     const game = view?.show.game;
@@ -219,13 +240,15 @@ const Stage = {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    this.scene.draw(ctx, width, height, elapsed, game.phase === 'revealed');
+    const isRevealed = game.phase === 'revealed';
+    this.scene.draw(ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
   },
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
   loop() {
     const game = view?.show.game;
-    if (['picked', 'drawing'].includes(game?.phase)) {
+    // 공개 연출이 있는 게임은 공개한 뒤에도 계속 움직인다.
+    if (['picked', 'drawing'].includes(game?.phase) || (game?.phase === 'revealed' && GAMES[game.type]?.revealMs)) {
       Stage.draw();
       const text = Stage.message(view.show, null, view.entries);
       if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;

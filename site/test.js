@@ -9,6 +9,7 @@ const TestPage = {
   elapsed: 0,
   isPlaying: false,
   isRevealed: false,
+  revealedMs: 0,    // 공개한 뒤 지난 시간
   scene: null,
   sceneKey: '',
   drawnAt: 0,
@@ -93,6 +94,7 @@ const TestPage = {
   seek(elapsed) {
     this.elapsed = Math.max(0, Math.min(this.duration, elapsed));
     this.isRevealed = false;
+    this.revealedMs = 0;
   },
 
   togglePlay() {
@@ -105,6 +107,7 @@ const TestPage = {
     this.lastFrame = now;
     if (this.isPlaying) this.elapsed = Math.min(this.duration, this.elapsed + passed * Number($('speed').value));
     if (this.elapsed >= this.duration) this.isPlaying = false;
+    if (this.isRevealed) this.revealedMs += passed * Number($('speed').value);
     // 게임에서 오류가 나도 멈추지 않고, 무엇이 잘못됐는지 보여 준다.
     try {
       this.draw();
@@ -140,13 +143,14 @@ const TestPage = {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed);
+    this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
   },
 
   showStatus() {
     const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     const isEnd = this.elapsed >= this.duration;
-    set('message', this.isRevealed ? `당첨자는 ${this.game.participants[this.game.winner].name}님입니다`
+    const isRevealing = this.isRevealed && this.revealedMs < (GAMES[this.game.type].revealMs || 0);
+    set('message', isRevealing ? '당첨자를 공개합니다!' : this.isRevealed ? `당첨자는 ${this.game.participants[this.game.winner].name}님입니다`
       : isEnd ? '추첨이 끝났습니다. 당첨자를 공개해 보세요' : this.elapsed > 0 ? '추첨하고 있습니다' : '시작 전 화면입니다');
     set('play', this.isPlaying ? '일시정지' : isEnd ? '다시 재생' : '재생');
     set('timeText', `${(this.elapsed / 1000).toFixed(1)}초 / ${(this.duration / 1000).toFixed(1)}초`);

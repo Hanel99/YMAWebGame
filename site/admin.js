@@ -135,6 +135,7 @@ async function saveArchive(title) {
   const rounds = Rounds.sorted(view.show);
   if (!rounds.length) { toast('저장할 라운드가 없습니다.'); return false; }
   if (Rounds.isRunning(view.show)) { toast('진행 중인 추첨을 먼저 끝내 주세요.'); return false; }
+  if (Stage.isRevealing(view.show.game, view.show.rounds)) { toast('당첨자 공개가 끝난 뒤 저장해 주세요.'); return false; }
   const same = archives.find(archive => nameKey(archive.title) === nameKey(title));
   const empty = rounds.filter(round => !round.winner).length;
   const questions = [
@@ -216,7 +217,7 @@ function renderControls() {
   $('reveal').hidden = phase !== 'drawing';
   $('reveal').disabled = locked || phase !== 'drawing' || !Stage.isFinished(game);
   $('next').hidden = phase !== 'revealed';
-  $('next').disabled = locked;
+  $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
 }

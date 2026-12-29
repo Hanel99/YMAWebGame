@@ -119,6 +119,23 @@ const GameTools = {
     ctx.fill();
   },
 
+  // 위에서 계속 떨어지는 색종이. ms: 뿌리기 시작한 뒤 지난 시간
+  confetti(ctx, w, h, ms) {
+    if (ms <= 0) return;
+    const random = this.random(77);
+    for (let i = 0; i < 46; i++) {
+      const x = random() * w, delay = random() * 2600, fallMs = 2400 + random() * 1600, phase = random() * 6, size = 5 + random() * 5;
+      if (ms < delay) continue;
+      const p = ((ms - delay) % fallMs) / fallMs;
+      ctx.save();
+      ctx.translate(x + Math.sin(p * 7 + phase) * 16, p * (h + 30) - 15);
+      ctx.rotate(p * 9 + phase);
+      ctx.fillStyle = this.color(i);
+      ctx.fillRect(-size / 2, -size * 0.3 * Math.cos(p * 20 + phase), size, size * 0.6 * Math.cos(p * 20 + phase));
+      ctx.restore();
+    }
+  },
+
   box(ctx, x, y, w, h, radius, color) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, radius);

@@ -1,0 +1,423 @@
+// 마블 룰렛. 구슬들이 장애물에 부딪히며 떨어지고, 결승선을 가장 먼저 지난 구슬이 이긴다.
+// 다른 게임과 달리 끝까지 닉네임을 보여 주므로, 공개하기 전에 누가 1등인지 알 수 있다.
+//
+// 누구인지 모르는 "자리"끼리 먼저 끝까지 굴려 보고, 1등 자리에 당첨자를 앉힌다.
+// 모든 기기에서 같은 경기가 되어야 하므로 굴리는 계산에는 사칙연산과 Math.sqrt만 쓴다.
+const MarbleRun = {
+  STEP: 1 / 120,       // 초
+  INTRO_MS: 2000,      // 구슬이 출발 자리로 가는 시간
+  OUTRO_MS: 2000,      // 1등이 들어온 뒤 보여 주는 시간
+  WIDTH: 10,           // 코스 너비. 화면 너비에 맞춰 늘어난다
+  START_Y: 5,          // 출발선
+
+  // ---------- 코스 ----------
+  // 장애물 묶음을 무작위로 이어 붙인다. 묶음은 (맨 위 y)를 받아 (맨 아래 y)를 돌려준다.
+  createCourse(random, sectionCount, r) {
+    const walls = [], pegs = [], spinners = [];
+    const range = (from, to) => from + random() * (to - from);
+    const sign = () => random() < 0.5 ? -1 : 1;
+    const wall = (x1, y1, x2, y2) => walls.push({ x1, y1, x2, y2 });
+    const peg = (x, y, radius, isBumper = false) => pegs.push({ x, y, radius, isBumper });
+    const spinner = (x, y, arm, speed, bars) => spinners.push({ x, y, arm, speed, bars });
+    const funnel = (y, x, gap, h) => {
+      wall(0, y, x - gap / 2, y + h);
+      wall(this.WIDTH, y, x + gap / 2, y + h);
+    };
+    const gap = Math.max(1.5, r * 6);
+
+    const sections = {
+      pegs: y => {
+        const rows = 5 + Math.floor(random() * 3);
+        for (let row = 0; row < rows; row++) {
+          for (let x = row % 2 ? 2 : 1.25; x < 9; x += 1.5) {
+            if (random() < 0.88) peg(x + range(-0.14, 0.14), y + row * 1.35 + range(-0.12, 0.12), 0.17);
+          }
+        }
+        return y + rows * 1.35;
+      },
+      zigzag: y => {
+        const count = 2 + Math.floor(random() * 3);
+        let isLeft = random() < 0.5;
+        for (let i = 0; i < count; i++) {
+          const length = range(6.4, 7.5), drop = range(1.5, 2.2);
+          if (isLeft) wall(0, y, length, y + drop);
+          else wall(10, y, 10 - length, y + drop);
+          isLeft = !isLeft;
+          y += drop + 1;
+        }
+        return y;
+      },
+      funnel: y => {
+        const x = range(3.5, 6.5);
+        funnel(y, x, gap, 3);
+        peg(x + range(-0.25, 0.25), y + 5, 0.6, true);
+        return y + 6;
+      },
+      spinners: y => {
+        const turn = sign();
+        spinner(2.6, y + 1.7, 1.7, turn * range(1.6, 2.8), 2);
+        spinner(7.4, y + 1.7, 1.7, -turn * range(1.6, 2.8), 2);
+        spinner(5 + range(-0.6, 0.6), y + 5, 1.7, sign() * range(1.6, 2.8), 2);
+        return y + 7;
+      },
+      bumpers: y => {
+        const rows = 3 + Math.floor(random() * 2);
+        for (let row = 0; row < rows; row++) {
+          for (const x of row % 2 ? [3.6, 6.4] : [2.2, 5, 7.8]) peg(x + range(-0.15, 0.15), y + 0.8 + row * 1.9, range(0.5, 0.75), true);
+        }
+        return y + rows * 1.9 + 0.4;
+      },
+      diamond: y => {
+        const x = range(4.2, 5.8);
+        wall(x, y, x - 2.8, y + 2);
+        wall(x, y, x + 2.8, y + 2);
+        funnel(y + 2.4, 5, 3, 1.9);
+        peg(5, y + 5.6, 0.45, true);
+        return y + 6.4;
+      },
+      windmill: y => {
+        const x = range(4.4, 5.6);
+        spinner(x, y + 3.2, 3.1, sign() * range(1, 1.6), 2);
+        return y + 7;
+      }
+    };
+
+    let y = this.START_Y + 2.5, bag = [], last = '';
+    for (let i = 0; i < sectionCount; i++) {
+      // 한 바퀴 다 쓸 때까지 같은 묶음은 다시 나오지 않는다.
+      if (!bag.length) bag = Object.keys(sections);
+      let at = Math.floor(random() * bag.length);
+      if (bag[at] === last) at = (at + 1) % bag.length;
+      last = bag.splice(at, 1)[0];
+      y = sections[last](y) + 1.2;
+    }
+    // 마지막은 좁은 문과 풍차로 역전이 나오기 쉽게 한다.
+    funnel(y, 5, gap * 1.2, 2.6);
+    spinner(5, y + 5, 1.6, sign() * 2.2, 2);
+    const finish = y + 8;
+    return { walls, pegs, spinners, finish, floor: finish + 3 };
+  },
+
+  // ---------- 굴리기 ----------
+  createSim(count, seed, sectionCount) {
+    const random = GameTools.random(seed);
+    const { STEP, WIDTH, START_Y } = this;
+    const r = count <= 12 ? 0.32 : count <= 25 ? 0.27 : 0.22;
+    const course = this.createCourse(random, sectionCount, r);
+    const cols = Math.min(count, Math.floor((WIDTH - 1) / (r * 2.6)));
+    const marbles = Array.from({ length: count }, (_, i) => {
+      const row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols);
+      const x = WIDTH / 2 + (i % cols - (inRow - 1) / 2) * r * 2.6, y = START_Y - r - row * r * 2.4;
+      return { id: i, x, y, px: x, py: y, vx: (random() - 0.5) * 3, vy: 0, best: y, idle: 0, kicks: 0, ghost: 0, rank: 0 };
+    });
+    // 회전은 매번 같은 각도만큼 돌리는 곱셈으로 계산한다.
+    const spinners = course.spinners.map(s => {
+      const half = s.speed * STEP / 2, base = 1 + half * half;
+      return { ...s, cos: 1, sin: 0, turnCos: (1 - half * half) / base, turnSin: 2 * half / base };
+    });
+
+    // 높이 1칸마다 닿을 수 있는 장애물을 모아 둔다.
+    const rows = Array.from({ length: Math.ceil(course.floor) + 2 }, () => ({ walls: [], pegs: [], spinners: [] }));
+    const register = (kind, item, top, bottom) => {
+      for (let i = Math.max(0, Math.floor(top - 0.6)); i <= Math.min(rows.length - 1, Math.floor(bottom + 0.6)); i++) rows[i][kind].push(item);
+    };
+    for (const w of course.walls) register('walls', w, w.y1, w.y2);
+    for (const p of course.pegs) register('pegs', p, p.y - p.radius, p.y + p.radius);
+    for (const s of spinners) register('spinners', s, s.y - s.arm, s.y + s.arm);
+
+    const sim = { time: 0, course, r, marbles, spinners, finished: [], order: [...marbles], winner: null, camera: START_Y, prevCamera: START_Y };
+
+    // 구슬을 (x, y)에서 밀어낸다. 닿은 면이 (sx, sy)로 움직이고 있으면 그만큼 함께 튕긴다.
+    function bounce(m, x, y, reach, bounciness, sx = 0, sy = 0, kick = 0) {
+      const dx = m.x - x, dy = m.y - y, square = dx * dx + dy * dy;
+      if (square >= reach * reach || square === 0) return;
+      const d = Math.sqrt(square), nx = dx / d, ny = dy / d;
+      m.x = x + nx * reach;
+      m.y = y + ny * reach;
+      const hit = (m.vx - sx) * nx + (m.vy - sy) * ny;
+      if (hit >= 0) return;
+      const push = -hit * (1 + bounciness) + kick;
+      m.vx += nx * push;
+      m.vy += ny * push;
+    }
+    const clamp = (v, min, max) => v < min ? min : v > max ? max : v;
+    const THICK = 0.09;
+
+    function collide(m) {
+      const row = rows[clamp(Math.floor(m.y), 0, rows.length - 1)];
+      for (const w of row.walls) {
+        const ax = w.x2 - w.x1, ay = w.y2 - w.y1;
+        const t = clamp(((m.x - w.x1) * ax + (m.y - w.y1) * ay) / (ax * ax + ay * ay), 0, 1);
+        bounce(m, w.x1 + ax * t, w.y1 + ay * t, r + THICK, 0.3);
+      }
+      for (const p of row.pegs) bounce(m, p.x, p.y, r + p.radius, p.isBumper ? 0.6 : 0.5, 0, 0, p.isBumper ? 1.6 : 0);
+      for (const s of row.spinners) {
+        for (let bar = 0; bar < s.bars; bar++) {
+          const ax = bar ? -s.sin : s.cos, ay = bar ? s.cos : s.sin;
+          const t = clamp((m.x - s.x) * ax + (m.y - s.y) * ay, -s.arm, s.arm);
+          bounce(m, s.x + ax * t, s.y + ay * t, r + THICK, 0.3, -ay * t * s.speed, ax * t * s.speed);
+        }
+      }
+    }
+
+    sim.step = () => {
+      sim.time += STEP;
+      for (const s of spinners) {
+        const cos = s.cos * s.turnCos - s.sin * s.turnSin;
+        s.sin = s.sin * s.turnCos + s.cos * s.turnSin;
+        s.cos = cos;
+      }
+      const lead = sim.order[0].y;
+      for (const m of marbles) {
+        m.px = m.x; m.py = m.y;
+        const isDone = m.y > course.finish;
+        // 1등은 조금 천천히, 뒤처진 구슬은 빨리 떨어뜨려 함께 보이고 역전이 자주 나오게 한다.
+        const gravity = isDone ? 9 : (m === sim.order[0] ? 5 : 6.5) + clamp((lead - m.y - 1) * 1.5, 0, 12);
+        m.vy += gravity * STEP;
+        const drag = 1 - 0.55 * STEP;
+        m.vx *= drag; m.vy *= drag;
+        const speed = Math.sqrt(m.vx * m.vx + m.vy * m.vy);
+        if (speed > 9) { m.vx *= 9 / speed; m.vy *= 9 / speed; }
+        m.x += m.vx * STEP;
+        m.y += m.vy * STEP;
+        if (isDone) continue;
+        // 어딘가에 걸려 내려가지 못하면 튕겨 주고, 그래도 안 되면 잠깐 통과시킨다.
+        if (m.y > m.best + 0.2) { m.best = m.y; m.idle = 0; m.kicks = 0; } else m.idle += STEP;
+        if (m.idle > 1.8) {
+          m.idle = 0.6;
+          m.vx = (random() - 0.5) * 9;
+          m.vy = -1 - random() * 3;
+          if (++m.kicks >= 4) { m.ghost = 0.35; m.kicks = 0; m.vy = 3; }
+        }
+      }
+      for (let i = 0; i < count; i++) {
+        const a = marbles[i];
+        for (let j = i + 1; j < count; j++) {
+          const b = marbles[j], dy = b.y - a.y;
+          if (dy > r * 2 || dy < -r * 2) continue;
+          const dx = b.x - a.x, square = dx * dx + dy * dy;
+          if (square >= r * r * 4 || square === 0) continue;
+          const d = Math.sqrt(square), nx = dx / d, ny = dy / d, push = (r * 2 - d) / 2;
+          a.x -= nx * push; a.y -= ny * push;
+          b.x += nx * push; b.y += ny * push;
+          const hit = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
+          if (hit <= 0) continue;
+          const impulse = hit * 0.75;
+          a.vx -= nx * impulse; a.vy -= ny * impulse;
+          b.vx += nx * impulse; b.vy += ny * impulse;
+        }
+      }
+      for (const m of marbles) {
+        if (m.ghost > 0) m.ghost -= STEP;
+        else collide(m);
+        if (m.x < r) { m.x = r; if (m.vx < 0) m.vx *= -0.5; }
+        if (m.x > WIDTH - r) { m.x = WIDTH - r; if (m.vx > 0) m.vx *= -0.5; }
+        if (m.y > course.floor - r) { m.y = course.floor - r; if (m.vy > 0) m.vy *= -0.4; }
+      }
+      // 같은 순간에 들어오면 더 멀리 간 구슬이 앞선다.
+      const arrived = marbles.filter(m => !m.rank && m.y > course.finish).sort((a, b) => b.y - a.y || a.id - b.id);
+      for (const m of arrived) { sim.finished.push(m); m.rank = sim.finished.length; }
+      if (sim.winner === null && sim.finished.length) sim.winner = sim.finished[0].id;
+      sim.order.sort((a, b) => (a.rank || 999) - (b.rank || 999) || b.y - a.y || a.id - b.id);
+
+      // 카메라는 1등을 부드럽게 따라간다. 들어온 뒤에는 결승선에 머문다.
+      const target = sim.winner === null ? sim.order[0].y : course.finish;
+      sim.prevCamera = sim.camera;
+      sim.camera += (target - sim.camera) * 4 * STEP;
+    };
+    sim.order.sort((a, b) => b.y - a.y || a.id - b.id);
+    return sim;
+  },
+
+  // 몇 판을 미리 굴려 보고, 길이가 적당하고 막판까지 접전인 판을 고른다. 같은 seed면 항상 같은 판이다.
+  plans: new Map(),
+  plan(count, seed) {
+    const key = count + '/' + seed;
+    if (this.plans.has(key)) return this.plans.get(key);
+    const LIMIT = 56;
+    let best = null, sections = 9;
+    for (let i = 0; i < 12; i++) {
+      const simSeed = (seed + i * 7919) >>> 0;
+      const sim = this.createSim(count, simSeed, sections);
+      const leaders = [];
+      let steps = 0;
+      while (sim.winner === null && sim.time < 150) {
+        sim.step();
+        if (steps++ % 60 === 0) leaders.push(sim.order[0].id);
+      }
+      const seconds = steps * this.STEP;
+      const changes = leaders.slice(Math.floor(leaders.length * 0.6)).filter((id, j, list) => j && id !== list[j - 1]).length;
+      const gap = count > 1 ? sim.course.finish - sim.order[1].y : 0;
+      const penalty = Math.max(0, 33 - seconds) * 3 + Math.max(0, seconds - 50) * 3 + (seconds > LIMIT ? 1000 : 0)
+        + (count > 1 ? Math.max(0, 3 - changes) * 2 + Math.max(0, gap - 2) : 0);
+      if (!best || penalty < best.penalty) best = { simSeed, sections, steps, winner: sim.winner, penalty, seconds };
+      if (penalty === 0 || (i >= 5 && penalty < 8)) break;
+      // 길이가 맞지 않으면 다음 판의 장애물 수를 조절한다.
+      if (seconds < 33 || seconds > 50) sections = Math.max(3, Math.min(20, Math.round(sections * 41 / seconds)));
+    }
+    this.plans.set(key, best);
+    return best;
+  },
+
+  durationMs(count, seed) {
+    return this.INTRO_MS + this.plan(count, seed).steps * this.STEP * 1000 + this.OUTRO_MS;
+  },
+
+  // ---------- 그리기 ----------
+  color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
+
+  createScene({ participants, winner, seed }) {
+    const { WIDTH, START_Y, INTRO_MS, OUTRO_MS } = this;
+    const STEP_MS = this.STEP * 1000;
+    const count = participants.length, plan = this.plan(count, seed);
+    const sim = this.createSim(count, plan.simSeed, plan.sections);
+    const { course, r } = sim;
+    const totalSteps = plan.steps + Math.floor(OUTRO_MS / STEP_MS);
+    const waiting = sim.marbles.map(({ x, y }) => ({ x, y }));   // 시작 전에는 참가자 순서대로 선다
+
+    // 자리마다 누가 앉을지 섞어 정한 뒤, 1등 자리에 당첨자를 앉힌다.
+    const dice = GameTools.random(seed ^ 0x3c6ef372);
+    const personAt = participants.map((_, i) => i);
+    for (let i = count - 1; i > 0; i--) {
+      const j = Math.floor(dice() * (i + 1));
+      [personAt[i], personAt[j]] = [personAt[j], personAt[i]];
+    }
+    if (winner !== undefined) {
+      const seat = personAt.indexOf(winner);
+      [personAt[seat], personAt[plan.winner]] = [personAt[plan.winner], personAt[seat]];
+    }
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const mix = (a, b, v) => a + (b - a) * v;
+    let steps = 0;
+
+    function ball(ctx, x, y, radius, color) {
+      GameTools.ball(ctx, x, y, radius, color);
+      ctx.beginPath();
+      ctx.arc(x - radius * 0.3, y - radius * 0.35, radius * 0.25, 0, Math.PI * 2);
+      ctx.fillStyle = '#ffffffb0';
+      ctx.fill();
+    }
+
+    return {
+      draw: (ctx, w, h, elapsed, isRevealed) => {
+        const simMs = Math.min(totalSteps * STEP_MS, Math.max(0, elapsed - INTRO_MS));
+        const targetSteps = isRevealed ? totalSteps : Math.min(totalSteps, Math.ceil(simMs / STEP_MS - 1e-6));
+        while (steps < targetSteps) { sim.step(); steps++; }
+        const part = clamp(1 - (steps - simMs / STEP_MS));
+        const intro = clamp(elapsed / (INTRO_MS - 500)), move = intro * intro * (3 - 2 * intro);
+
+        // 1등이 화면의 60% 높이쯤에 오게 한다.
+        const unit = w / WIDTH, viewH = h / unit;
+        const camera = mix(sim.prevCamera, sim.camera, part);
+        const top = Math.max(0, Math.min(course.floor + 0.3 - viewH, camera - viewH * 0.6));
+        const toX = x => x * unit, toY = y => (y - top) * unit;
+        const isSeen = (from, to) => to > top - 1 && from < top + viewH + 1;
+
+        ctx.save();
+        ctx.beginPath();
+        ctx.roundRect(0, 0, w, h, 10);
+        ctx.clip();
+        ctx.fillStyle = '#122f2c';
+        ctx.fillRect(0, 0, w, h);
+        // 내려가는 느낌이 나도록 배경에 줄을 넣는다.
+        ctx.fillStyle = '#183d39';
+        for (let y = Math.floor(top / 4) * 4; y < top + viewH; y += 4) ctx.fillRect(0, toY(y), w, unit * 2);
+
+        // 결승선
+        if (isSeen(course.finish, course.floor)) {
+          const cell = 0.5;
+          for (let i = 0; i < WIDTH / cell; i++) {
+            for (let j = 0; j < 2; j++) {
+              ctx.fillStyle = (i + j) % 2 ? '#fff' : GameTools.INK;
+              ctx.fillRect(toX(i * cell), toY(course.finish + j * cell / 2), cell * unit + 0.5, cell * unit / 2 + 0.5);
+            }
+          }
+          ctx.fillStyle = '#5b4a35';
+          ctx.fillRect(0, toY(course.floor), w, unit);
+        }
+
+        ctx.lineCap = 'round';
+        const line = (x1, y1, x2, y2, color) => {
+          ctx.beginPath();
+          ctx.moveTo(toX(x1), toY(y1));
+          ctx.lineTo(toX(x2), toY(y2));
+          ctx.strokeStyle = color;
+          ctx.lineWidth = unit * 0.18;
+          ctx.stroke();
+        };
+        if (elapsed < INTRO_MS) line(0, START_Y + 0.09, WIDTH, START_Y + 0.09, '#f4b942'); // 출발 문
+        for (const s of course.walls) if (isSeen(s.y1, s.y2)) line(s.x1, s.y1, s.x2, s.y2, '#a9cdc8');
+        for (const p of course.pegs) {
+          if (!isSeen(p.y - 1, p.y + 1)) continue;
+          GameTools.ball(ctx, toX(p.x), toY(p.y), p.radius * unit, p.isBumper ? '#e8705f' : '#a9cdc8');
+          if (p.isBumper) GameTools.ball(ctx, toX(p.x), toY(p.y), p.radius * unit * 0.6, '#ffd0c8');
+        }
+        for (const s of sim.spinners) {
+          if (!isSeen(s.y - s.arm, s.y + s.arm)) continue;
+          line(s.x - s.cos * s.arm, s.y - s.sin * s.arm, s.x + s.cos * s.arm, s.y + s.sin * s.arm, '#f4b942');
+          line(s.x + s.sin * s.arm, s.y - s.cos * s.arm, s.x - s.sin * s.arm, s.y + s.cos * s.arm, '#f4b942');
+          GameTools.ball(ctx, toX(s.x), toY(s.y), unit * 0.16, '#fff');
+        }
+
+        // 구슬과 닉네임. 앞선 구슬을 나중에 그려 위에 보이게 한다.
+        const isStarted = winner !== undefined;
+        const spots = sim.order.map((m, place) => {
+          const person = isStarted ? personAt[m.id] : m.id;
+          const x = mix(m.px, m.x, part), y = mix(m.py, m.y, part), from = waiting[person];
+          return { person, place, x: toX(mix(from.x, x, isStarted ? move : 1)), y: toY(mix(from.y, y, isStarted ? move : 1)) };
+        }).filter(({ y }) => y > -unit && y < h + unit).reverse();
+        for (const { person, x, y } of spots) ball(ctx, x, y, r * unit, this.color(person));
+        const tagSize = Math.max(9, Math.min(15, unit * (count <= 12 ? 0.32 : 0.27)));
+        const isRunning = elapsed > INTRO_MS;
+        for (const { person, place, x, y } of spots) {
+          const isLeader = isRunning && place === 0;
+          if (isLeader) {
+            ctx.beginPath();
+            ctx.arc(x, y, r * unit + 2, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffd36b';
+            ctx.stroke();
+          }
+          const size = isLeader ? tagSize * 1.25 : tagSize;
+          GameTools.tag(ctx, participants[person].name, x, y - r * unit - size * 0.65, size, w, count <= 12 || place < 5);
+        }
+
+        // 왼쪽 위: 지금 순위, 오른쪽: 전체 코스에서의 위치
+        if (isRunning) {
+          const boardW = Math.max(92, Math.min(130, w * 0.25)), rowH = 19, shown = sim.order.slice(0, 5);
+          GameTools.box(ctx, 6, 6, boardW, shown.length * rowH + 8, 8, '#0b1f1dcc');
+          shown.forEach((m, i) => {
+            const person = personAt[m.id], y = 10 + rowH * (i + 0.5);
+            GameTools.text(ctx, String(i + 1), 17, y, 12, i ? '#a9cdc8' : '#ffd36b');
+            GameTools.ball(ctx, 30, y, 4.5, this.color(person));
+            GameTools.name(ctx, participants[person].name, 38 + (boardW - 40) / 2, y, boardW - 42, rowH - 4, i ? '#fff' : '#ffd36b', 12);
+          });
+          const mapTop = 12, mapH = h - 24, mapX = w - 9;
+          GameTools.box(ctx, mapX - 2, mapTop, 4, mapH, 2, '#ffffff40');
+          for (const m of [...sim.order].reverse()) {
+            const y = mapTop + mapH * clamp((m.y - START_Y) / (course.finish - START_Y));
+            GameTools.ball(ctx, mapX, y, m === sim.order[0] ? 5 : 3.5, this.color(personAt[m.id]));
+          }
+        }
+
+        if (sim.winner !== null && isStarted) {
+          const p = isRevealed ? 1 : clamp((simMs / STEP_MS - plan.steps) * STEP_MS / 400);
+          const size = Math.min(w, h) * 0.13, y = h * 0.36;
+          ctx.globalAlpha = p;
+          GameTools.box(ctx, w * 0.14, y - size * 1.75, w * 0.72, size * 3.5, 16, '#0b1f1de6');
+          GameTools.text(ctx, isRevealed ? '우승!' : '1등!', w / 2, y - size * 1.2, size * 0.6, '#ffd36b');
+          ball(ctx, w / 2, y - size * 0.1, size * 0.62, this.color(winner));
+          GameTools.name(ctx, participants[winner].name, w / 2, y + size * 1.15, w * 0.66, size * 0.95, '#fff', 34);
+          ctx.globalAlpha = 1;
+        }
+        ctx.restore();
+      }
+    };
+  }
+};
+
+GAMES.marble = {
+  title: '마블 룰렛',
+  durationMs: (count, seed) => MarbleRun.durationMs(count, seed),
+  create: game => MarbleRun.createScene(game)
+};
