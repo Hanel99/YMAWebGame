@@ -1,10 +1,11 @@
 // 무너지는 땅 게임. 4x4 땅이 좌우, 상하로 절반씩 네 번 무너지고 한 칸만 남는다.
 // 인원에 따라 땅 크기와 횟수를 바꾼다: 2x2에서 두 번(3명 이하)부터 8x8에서 여섯 번(33명 이상)까지.
+// 땅이 무너질 때마다 남은 사람들이 남은 땅 안에서 다시 섞인다.
 // 마지막 두 명이 남으면 멈추고, 공개할 때 한쪽이 무너진다.
 GAMES.island = {
   title: '무너지는 땅',
   MOVE_MS: 1500,
-  CUT_MS: 3400,
+  CUT_MS: 4500,
   FINAL_MS: 2300,
   cutCount: count => count <= 3 ? 2 : count === 4 ? 3 : count <= 16 ? 4 : count <= 32 ? 5 : 6,
   durationMs(count) { return this.MOVE_MS + (this.cutCount(count) - 1) * this.CUT_MS + this.FINAL_MS; },
@@ -25,7 +26,7 @@ GAMES.island = {
     const steps = this.cutCount(count);
     const isColumnFirst = random() < 0.5;
     // 먼저 잘리는 방향이 한 번 더 잘릴 수 있으므로 그쪽을 길게 잡는다.
-    const long = 2 ** Math.ceil(steps / 2), short = 2 ** Math.floor(steps / 2);
+    const long = 1 << Math.ceil(steps / 2), short = 1 << Math.floor(steps / 2);
     const start = { c: 0, r: 0, w: isColumnFirst ? long : short, h: isColumnFirst ? short : long };
     const lastTile = tilesOf(start)[Math.floor(random() * start.w * start.h)];
     const cuts = [];
@@ -41,30 +42,47 @@ GAMES.island = {
     }
 
     // 남는 인원을 뒤에서부터 정한다: 1명 ← 2명 ← 3명 이상 ← ... ← 전체. 매번 비슷한 비율로 줄이되 조금씩 흔든다.
-    const ratio = (count / 2) ** (1 / (steps - 1));
+    // ratio를 (steps - 1)번 곱하면 count / 2가 된다. 거듭제곱은 브라우저마다 끝자리가 달라 곱셈만으로 찾는다.
+    const power = (v, n) => { let result = 1; for (let i = 0; i < n; i++) result *= v; return result; };
+    let ratio = 0, tooBig = Math.max(1, count / 2);
+    for (let i = 0; i < 50; i++) {
+      const middle = (ratio + tooBig) / 2;
+      if (power(middle, steps - 1) <= count / 2) ratio = middle;
+      else tooBig = middle;
+    }
     const left = [1, Math.min(2, count)];
     for (let k = 2; k < steps; k++) {
       const min = Math.min(count, left[k - 1] + 1), max = Math.max(min, count - (steps - k));
-      left.push(Math.max(min, Math.min(max, Math.round(2 * ratio ** (k - 1) * (0.88 + random() * 0.24)))));
+      left.push(Math.max(min, Math.min(max, Math.round(2 * power(ratio, k - 1) * (0.88 + random() * 0.24)))));
     }
     left.push(count);
     left.reverse();
 
-    const others = shuffle(Array.from({ length: count }, (_, i) => i).filter(i => i !== winner));
-    const tileOf = new Array(count);
-    if (winner !== undefined) tileOf[winner] = lastTile;
-    cuts.forEach((cut, k) => {
-      const tiles = shuffle([...cut.dropTiles]);
-      others.splice(0, left[k] - left[k + 1]).forEach((person, i) => { tileOf[person] = tiles[i % tiles.length]; });
-    });
-    return { start, tiles: tilesOf(start), cuts, tileOf, left };
+    // stages[k][i]: k번째로 무너지기 직전에 i번 사람이 선 칸. 이미 떨어졌으면 없다.
+    const stages = [], fellAt = new Array(count).fill(-1);
+    if (winner !== undefined) {
+      const others = shuffle(Array.from({ length: count }, (_, i) => i).filter(i => i !== winner));
+      cuts.forEach(({ keep, dropTiles }, k) => {
+        const tileOf = new Array(count);
+        const spread = (group, tiles) => group.forEach((person, i) => { tileOf[person] = tiles[i % tiles.length]; });
+        const fallen = others.splice(0, left[k] - left[k + 1]);
+        for (const person of fallen) fellAt[person] = k;
+        spread(fallen, shuffle([...dropTiles]));
+        spread(shuffle([winner, ...others]), shuffle(tilesOf(keep)));
+        stages.push(tileOf);
+      });
+    }
+    // turns[k][i]: k번째로 무너진 뒤 새 칸으로 갈 때 어느 쪽으로 돌아서 가는지
+    const turns = cuts.map(({ keep }) => Array.from({ length: count }, () =>
+      ({ x: keep.c + random() * keep.w, y: keep.r + random() * keep.h })));
+    return { start, tiles: tilesOf(start), cuts, stages, turns, fellAt };
   },
 
   create({ participants, winner, seed }) {
     const { MOVE_MS, CUT_MS, FINAL_MS } = this;
-    const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850;
+    const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850, SHUFFLE_END = 4300;
     const count = participants.length;
-    const { start, tiles, cuts, tileOf } = this.plan(count, winner, seed);
+    const { start, tiles, cuts, stages, turns, fellAt } = this.plan(count, winner, seed);
     const clamp = v => Math.max(0, Math.min(1, v));
     const smooth = v => v * v * (3 - 2 * v);
     const cutOf = tile => cuts.findIndex(cut => cut.dropTiles.includes(tile)); // 끝까지 남는 칸은 -1
@@ -77,11 +95,15 @@ GAMES.island = {
     };
     const people = participants.map((_, i) => {
       const wait = place(i, count, start.w, start.h);
-      const tile = tileOf[i];
-      if (tile === undefined) return { wait, spot: wait, cut: -1 }; // 시작 전이라 아직 자리가 없다
-      const mates = tileOf.flatMap((t, j) => t === tile ? [j] : []);
-      const inTile = place(mates.indexOf(i), mates.length, 1, 1);
-      return { wait, spot: { x: tile % 8 + inTile.x, y: Math.floor(tile / 8) + inTile.y, size: inTile.size }, cut: cutOf(tile) };
+      // 칸을 같이 쓰는 사람들과 자리를 나눈다. 시작 전에는 아직 자리가 없다.
+      const spots = stages.map(tileOf => {
+        const tile = tileOf[i];
+        if (tile === undefined) return null;
+        const mates = tileOf.flatMap((t, j) => t === tile ? [j] : []);
+        const inTile = place(mates.indexOf(i), mates.length, 1, 1);
+        return { x: tile % 8 + inTile.x, y: Math.floor(tile / 8) + inTile.y, size: inTile.size };
+      });
+      return { wait, spots, cut: fellAt[i] };
     });
 
     return {
@@ -92,8 +114,8 @@ GAMES.island = {
         const fall = isRevealed ? 1 : isFinal ? 0 : clamp((t - FALL_START) / (FALL_END - FALL_START));
         const move = smooth(clamp(elapsed / MOVE_MS));
 
-        // 땅이 무너지면 남은 땅으로 옮겨 가며 화면을 가득 채운다. 칸은 화면 비율에 맞춰 늘어난다.
-        const zoom = isRevealed ? 1 : isFinal ? 0 : smooth(clamp((t - FALL_END) / (CUT_MS - FALL_END)));
+        // 땅이 무너지면 사람들이 섞이는 동안 남은 땅으로 옮겨 가며 화면을 가득 채운다. 칸은 화면 비율에 맞춰 늘어난다.
+        const zoom = isRevealed ? 1 : isFinal ? 0 : smooth(clamp((t - FALL_END) / (SHUFFLE_END - FALL_END)));
         const { before, keep } = cuts[k];
         const mix = (p, q, v) => p + (q - p) * v;
         const viewW = mix(before.w, keep.w, zoom), viewH = mix(before.h, keep.h, zoom);
@@ -131,16 +153,34 @@ GAMES.island = {
         }
 
         const visible = people.map((person, i) => ({ ...person, i })).filter(({ cut }) => !(cut >= 0 && (cut < k || (cut === k && fall >= 1))));
-        const spots = visible.map(({ wait, spot, cut, i }) => {
+        const isShuffling = !isRevealed && zoom > 0 && zoom < 1;
+        // 지금 선 자리(칸 단위)와 달리는 방향. 섞일 때는 무작위 지점 쪽으로 휘어 돌아서 새 칸으로 간다.
+        const locate = ({ wait, spots, i }) => {
+          const spot = spots[k] || wait;
+          if (k === 0 && move < 1) {
+            return { x: mix(wait.x, spot.x, move), y: mix(wait.y, spot.y, move), size: mix(wait.size, spot.size, move), dir: spot.x - wait.x };
+          }
+          const next = spots[k + 1];
+          if (!next || zoom === 0) return { ...spot, dir: 0 };
+          const turn = turns[k][i];
+          const bend = axis => mix(mix(spot[axis], turn[axis], zoom), mix(turn[axis], next[axis], zoom), zoom);
+          return { x: bend('x'), y: bend('y'), size: mix(spot.size, next.size, zoom), dir: mix(turn.x - spot.x, next.x - turn.x, zoom) };
+        };
+        const spots = visible.map(person => {
+          const { i, cut } = person, at = locate(person);
           const f = cut === k ? fall : 0;
-          const size = mix(wait.size, spot.size, move) * unit * (1 - f * 0.5);
-          return { i, f, size, x: toX(mix(wait.x, spot.x, move)), y: toY(mix(wait.y, spot.y, move)) + size * 0.55 + f * f * unit * 0.5 };
+          const size = at.size * unit * (1 - f * 0.5);
+          return { i, f, size, dir: at.dir, x: toX(at.x), y: toY(at.y) + size * 0.55 + f * f * unit * 0.5 };
         }).sort((p, q) => p.y - q.y);
-        const isMoving = elapsed > 0 && elapsed < MOVE_MS;
-        for (const { i, f, size, x, y } of spots) {
+        const isMoving = (elapsed > 0 && elapsed < MOVE_MS) || isShuffling;
+        for (const { i, f, size, dir, x, y } of spots) {
           ctx.globalAlpha = 1 - f;
           const pose = isRevealed ? 'cheer' : f > 0 ? 'cheer' : isMoving ? 'run' : 'ready';
-          GameTools.person(ctx, x, y, size, GameTools.ink(i), i + elapsed / 75, pose);
+          ctx.save();
+          ctx.translate(x, 0);
+          if (isMoving && dir < 0) ctx.scale(-1, 1); // 왼쪽으로 달릴 때는 뒤집는다
+          GameTools.person(ctx, 0, y, size, GameTools.ink(i), i + elapsed / 75, pose);
+          ctx.restore();
         }
         for (const { i, f, size, x, y } of spots) {
           ctx.globalAlpha = 1 - f;

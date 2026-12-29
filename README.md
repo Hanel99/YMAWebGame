@@ -8,11 +8,13 @@
 |---|---|
 | `site/index.html` | 관전. 닉네임을 넣고 들어와 참가 여부를 고르고 추첨을 본다. 오른쪽 `당첨자` 탭으로 당첨 내역을 펼친다 |
 | `site/admin.html` | 관리자. 추첨을 진행하고 라운드, 경품, 당첨자를 관리한다 |
+| `site/test.html` | 게임 테스트. 모집 없이 게임 장면만 돌려 본다 |
 
 ## 접속 주소
 
 - 관전: https://hanel99.github.io/YMAWebGame/
 - 관리자: https://hanel99.github.io/YMAWebGame/admin.html
+- 게임 테스트: https://hanel99.github.io/YMAWebGame/test.html
 
 ## 바로 해 보기
 
@@ -23,6 +25,14 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 3. 관리자 비밀번호는 아무거나 넣습니다.
 
 같은 브라우저의 탭끼리만 공유되고, 탭 하나가 한 사람입니다. `index.html?practice` 탭을 더 열면 관전자가 늘어납니다.
+
+## 게임 테스트
+
+`site/test.html`을 열거나 관리자 페이지 위쪽의 `게임 테스트`를 누릅니다. 로그인과 Firebase가 필요 없고, 결과는 저장되지 않으며 다른 접속자에게 보이지 않습니다.
+
+- 게임, 참가자 수(1~50명), 당첨자, 재생 속도를 고릅니다.
+- 재생 위치를 끌어 원하는 장면으로 바로 갈 수 있습니다.
+- **새 판**을 누르면 판 번호가 바뀌어 다른 장면이 나옵니다. 설정이 주소에 남으므로, 새로고침하거나 주소를 복사해 같은 판을 다시 볼 수 있습니다.
 
 ## 관리자 사용법
 
@@ -72,7 +82,7 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 지금은 로또, 달리기, 카드 뽑기, 무너지는 땅, 영역 점령, 바지락 모으기가 있습니다.
 
 1. `site/games/`에 파일을 만듭니다. 만드는 방법은 `lottery.js` 맨 위에 있습니다.
-2. `index.html`과 `admin.html`의 `games/ink.js` 줄 아래에 같은 방식으로 추가합니다.
+2. `index.html`, `admin.html`, `test.html`의 `games/ink.js` 줄 아래에 같은 방식으로 추가합니다.
 
 게임 선정 목록과 룰렛에는 저절로 들어갑니다.
 
@@ -84,7 +94,7 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 | `site/rounds.js` | 라운드와 추첨 진행 규칙 |
 | `site/store.js` | Firebase 연결과 연습 모드 |
 | `site/common.js` | 진행 화면, 참가 팝업, 당첨 내역 등 공통 기능 |
-| `site/viewer.js`, `site/admin.js` | 페이지별 기능 |
+| `site/viewer.js`, `site/admin.js`, `site/test.js` | 페이지별 기능 |
 | `database.rules.json` | 데이터베이스 접근 규칙 |
 
 ## 알아 둘 점

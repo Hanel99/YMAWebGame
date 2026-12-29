@@ -1,6 +1,6 @@
 // 로또 추첨 게임. 참가자 공을 섞다가 하나를 뽑는다. 누구 공인지는 시작 후 3초에 걸쳐 가려진다.
 //
-// 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html에 script를 추가한다.
+// 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html, test.html에 script를 추가한다.
 // 게임 선정 목록과 룰렛에는 저절로 들어간다.
 //   title       게임 이름. 화면에는 "로또 게임!"처럼 나온다
 //   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 판마다 다르면 durationMs(인원, seed) 함수로 만든다
@@ -9,6 +9,8 @@
 // 당첨자(winner, 0부터)는 미리 정해져 온다. 게임은 그 결과로 끝나는 장면을 보여 주기만 한다.
 // 공개하기 전에는 누가 뽑혔는지 화면에 드러나지 않게 한다.
 // 모든 화면이 같은 장면을 보도록 Math.random 대신 GameTools.random(seed)를 쓴다.
+// 이전 결과에 이어서 계산하는 움직임이나 인원 배정에는 Math.sin, Math.hypot, ** 등도 쓰지 않는다.
+// 브라우저마다 끝자리가 달라 점점 벌어진다. 사칙연산과 Math.sqrt는 어디서나 같다. (그 순간의 그리기에만 쓰는 것은 괜찮다.)
 // 참가자가 확정되면 시작 전에도 지난시간 0으로 그려지며, 이때 winner는 아직 없다.
 GAMES.lottery = {
   title: '로또',
@@ -27,9 +29,12 @@ GAMES.lottery = {
     const random = GameTools.random(seed);
 
     const balls = participants.map(() => {
-      const angle = random() * Math.PI * 2, dist = random() * (1 - r);
-      return { x: Math.cos(angle) * dist, y: Math.sin(angle) * dist, vx: 0, vy: 0 };
+      let x, y;
+      do { x = random() * 2 - 1; y = random() * 2 - 1; } while (x * x + y * y > 1);
+      return { x: x * (1 - r), y: y * (1 - r), vx: 0, vy: 0 };
     });
+
+    const length = (x, y) => Math.sqrt(x * x + y * y);
 
     function step(isMixing) {
       const dt = STEP_MS / 1000;
@@ -43,7 +48,7 @@ GAMES.lottery = {
           b.vx *= 0.97;
           b.vy *= 0.97;
         }
-        const speed = Math.hypot(b.vx, b.vy);
+        const speed = length(b.vx, b.vy);
         if (speed > 4) { b.vx *= 4 / speed; b.vy *= 4 / speed; }
         b.x += b.vx * dt;
         b.y += b.vy * dt;
@@ -51,7 +56,7 @@ GAMES.lottery = {
       for (let i = 0; i < count; i++) {
         for (let j = i + 1; j < count; j++) {
           const a = balls[i], b = balls[j];
-          const dx = b.x - a.x, dy = b.y - a.y, d = Math.hypot(dx, dy) || 0.0001;
+          const dx = b.x - a.x, dy = b.y - a.y, d = length(dx, dy) || 0.0001;
           if (d >= r * 2) continue;
           const nx = dx / d, ny = dy / d, push = (r * 2 - d) / 2;
           a.x -= nx * push; a.y -= ny * push;
@@ -64,7 +69,7 @@ GAMES.lottery = {
         }
       }
       for (const b of balls) {
-        const d = Math.hypot(b.x, b.y), limit = 1 - r;
+        const d = length(b.x, b.y), limit = 1 - r;
         if (d <= limit) continue;
         const nx = b.x / d, ny = b.y / d;
         b.x = nx * limit; b.y = ny * limit;
