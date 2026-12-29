@@ -1,4 +1,7 @@
 // 관리자 페이지
+// 탭을 닫으면 지워진다. 새로고침에는 로그인이 유지되고, 사이트를 다시 열면 비밀번호를 묻는다.
+const SESSION_KEY = 'draw-admin-session';
+
 let isAdmin = false;
 let busy = false;
 let closingUntil = 0;   // 모집 마감을 저장하는 동안 중복 요청을 막는다.
@@ -23,7 +26,8 @@ async function save(change) {
     if (reason) toast(reason);
     return !reason;
   } catch (error) {
-    toast(isDenied(error) ? '관리자 권한이 없습니다. 새로고침한 뒤 다시 로그인해 주세요.' : explainError(error));
+    if (isDenied(error)) logout('관리자 권한이 사라졌습니다. 다시 로그인해 주세요.');
+    else toast(explainError(error));
     return false;
   } finally {
     busy = false;
@@ -170,7 +174,7 @@ function renderRounds() {
     }
     actions.append(makeButton('삭제', () => removeRound(round)));
     return make('tr', isCurrent ? 'current' : '',
-      make('td', 'no', String(round.no)), make('td', '', round.prize), makeWinnerCell(round), make('td', '', actions));
+      make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round), make('td', '', actions));
   }));
   if (document.activeElement !== $('newNo')) $('newNo').value = (rounds[rounds.length - 1]?.no || 0) + 1;
 }
@@ -180,11 +184,33 @@ async function enter(name) {
   const reason = await enterAs(name, true);
   if (reason) return reason;
   isAdmin = true;
+  sessionStorage.setItem(SESSION_KEY, '1');
+  store.watchAdmin(() => logout('관리자 권한이 사라졌습니다. 다시 로그인해 주세요.'));
   $('gate').hidden = true;
-  $('content').hidden = false;
+  $('content').hidden = $('logout').hidden = false;
   render();
   return '';
 }
+
+async function logout(message = '') {
+  if (!isAdmin) return;
+  isAdmin = false;
+  myName = '';
+  sessionStorage.removeItem(SESSION_KEY);
+  $('pin').value = '';
+  $('gateError').textContent = message;
+  $('gate').hidden = false;
+  $('content').hidden = $('logout').hidden = true;
+  try {
+    await store.logout();
+  } catch (error) {
+    toast(explainError(error));
+  }
+}
+
+$('logout').addEventListener('click', () => {
+  if (!Rounds.isRunning(view.show) || confirm('진행 중인 추첨이 있습니다. 로그아웃할까요? 추첨은 그대로 남고, 다시 로그인하면 이어서 진행할 수 있습니다.')) logout();
+});
 
 $('gateForm').addEventListener('submit', async event => {
   event.preventDefault();
@@ -203,12 +229,12 @@ $('gateForm').addEventListener('submit', async event => {
 
 $('roundForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const no = Number($('newNo').value), prize = $('newPrize').value.trim();
+  const no = Number($('newNo').value), provider = $('newProvider').value.trim(), prize = $('newPrize').value.trim();
   if (!Number.isInteger(no) || no < 1 || !prize) { toast('라운드 번호와 경품을 입력해 주세요.'); return; }
   const id = newId('r');
-  if (!await save(show => Rounds.add(show, id, no, prize))) return;
-  $('newPrize').value = '';
-  $('newPrize').focus();
+  if (!await save(show => Rounds.add(show, id, no, provider, prize))) return;
+  $('newProvider').value = $('newPrize').value = '';
+  $('newProvider').focus();
   renderRounds();
 });
 
@@ -242,7 +268,7 @@ renderGameHint();
 
 boot(async () => {
   $('name').value = savedName() || '관리자';
-  if (!await store.isAdmin() || await enter($('name').value)) $('gate').hidden = false;
+  if (!sessionStorage.getItem(SESSION_KEY) || !await store.isAdmin() || await enter($('name').value)) $('gate').hidden = false;
 }, render);
 WinnerTabs.start();
 Stage.start();

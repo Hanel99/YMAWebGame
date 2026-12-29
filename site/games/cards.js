@@ -1,4 +1,4 @@
-// 카드 뽑기 게임. 번호 카드를 뒤집어 섞은 뒤 한 장을 뽑는다.
+// 카드 뽑기 게임. 닉네임 카드를 뒤집어 섞은 뒤 한 장을 뽑는다.
 GAMES.cards = {
   title: '카드 뽑기',
   durationMs: 8000,
@@ -24,7 +24,7 @@ GAMES.cards = {
       const ch = cw * 1.4, shown = Math.max(1, cw * squeeze);
       GameTools.box(ctx, x - shown / 2, y - ch / 2, shown, ch, Math.min(shown / 2, cw * 0.12), face ? '#fff' : '#f4b942');
       if (squeeze < 0.5) return;
-      if (face) GameTools.text(ctx, String(i + 1), x, y, cw * 0.5, GameTools.INK);
+      if (face) GameTools.name(ctx, participants[i].name, x, y, cw * 0.86, ch * 0.8, GameTools.INK, cw * 0.36);
       else GameTools.box(ctx, x - shown * 0.38, y - ch * 0.4, shown * 0.76, ch * 0.8, cw * 0.08, '#d9962a');
     }
 

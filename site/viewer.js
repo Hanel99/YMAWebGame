@@ -23,7 +23,7 @@ function render() {
   $('drawerCount').textContent = rounds.filter(round => round.winner).length;
   $('noRounds').hidden = rounds.length > 0;
   $('roundRows').replaceChildren(...rounds.map(round => make('tr', round.id === view.show.currentId ? 'current' : '',
-    make('td', 'no', String(round.no)), make('td', '', round.prize), makeWinnerCell(round))));
+    make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round))));
 }
 
 // 오른쪽 당첨자 서랍. 펼친 상태를 기억한다.

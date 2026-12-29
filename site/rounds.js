@@ -1,5 +1,5 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, prize, winner } }, currentId, game }
+// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game }
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
 //
 // 바꾸는 함수는 show를 직접 고치고, 할 수 없으면 이유(문자열)를 돌려준다.
@@ -37,9 +37,9 @@ const Rounds = {
     return [...people.values()].sort((a, b) => b.rounds.length - a.rounds.length || a.name.localeCompare(b.name, 'ko'));
   },
 
-  add(show, id, no, prize) {
+  add(show, id, no, provider, prize) {
     if (this.sorted(show).some(round => round.no === no)) return `${no}라운드가 이미 있습니다.`;
-    show.rounds[id] = { no, prize };
+    show.rounds[id] = { no, provider, prize };
     if (!show.rounds[show.currentId]) show.currentId = id;
   },
 
@@ -122,7 +122,7 @@ const Rounds = {
     if (now < game.startedAt + durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
     const person = game.participants[game.winner];
     show.rounds[game.roundId].winner = {
-      id: person.id, name: person.name, number: game.winner + 1, total: game.participants.length, at: now
+      id: person.id, name: person.name, total: game.participants.length, at: now
     };
     game.phase = 'revealed';
   },

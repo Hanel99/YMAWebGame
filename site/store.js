@@ -3,6 +3,8 @@
 //   start(onChange, onError)   { show, entries, online, connected }가 바뀔 때마다 호출
 //   enter(name, isAdmin)       접속자 목록에 표시
 //   loginAdmin(pin)            성공하면 true.  isAdmin()은 이미 로그인한 기기인지 확인
+//   watchAdmin(onRevoked)      비밀번호가 바뀌는 등 관리자 권한이 사라지면 호출
+//   logout()                   접속 표시와 관리자 권한을 지운다
 //   mutate(change)             관리자만. 최신 show를 change로 고쳐 저장. 실패 이유 또는 ''를 돌려준다
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
@@ -45,7 +47,7 @@ async function createFirebaseStore(config) {
   const at = path => db.ref(database, path);
   const adminRef = at('admins/' + user.uid);
   let show, entries, online, connected = false, offset = 0;
-  let profile = null, myConnection = null, reportError = () => {};
+  let profile = null, myConnection = null, reportError = () => {}, stopWatching = () => {};
 
   async function publishProfile() {
     if (!connected || !profile) return;
@@ -79,7 +81,8 @@ async function createFirebaseStore(config) {
       db.onValue(at('.info/connected'), snap => {
         connected = snap.val() === true;
         if (!connected) myConnection = null;
-        publishProfile().catch(onError);
+        // 관리자 권한이 사라진 뒤 다시 연결된 경우는 watchAdmin이 처리한다.
+        publishProfile().catch(error => { if (!(profile?.admin && isDenied(error))) onError(error); });
         emit();
       });
     },
@@ -103,6 +106,19 @@ async function createFirebaseStore(config) {
         if (isDenied(error)) return false;
         throw error;
       }
+    },
+    watchAdmin(onRevoked) {
+      stopWatching();
+      stopWatching = db.onValue(adminRef, snap => { if (!snap.exists()) onRevoked(); }, () => onRevoked());
+    },
+    async logout() {
+      stopWatching();
+      profile = null;
+      const connection = myConnection;
+      myConnection = null;
+      if (connection) await db.remove(connection);
+      // 이미 권한이 사라졌거나 예전 규칙이면 거부될 수 있다. 화면은 어느 쪽이든 로그아웃된다.
+      await db.remove(adminRef).catch(error => { if (!isDenied(error)) throw error; });
     },
     async mutate(change) {
       if (!connected) throw new Error('OFFLINE');
@@ -170,6 +186,12 @@ function createPracticeStore() {
     async loginAdmin() {
       sessionStorage.setItem('draw-admin', '1');
       return true;
+    },
+    watchAdmin() {},
+    async logout() {
+      sessionStorage.removeItem('draw-admin');
+      profile = null;
+      markOnline(false);
     },
     async mutate(change) {
       let reason = '';

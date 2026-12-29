@@ -76,10 +76,12 @@ async function boot(onReady, onRender) {
 }
 
 // ---------- 당첨 기록 (관전, 관리자 공통) ----------
+const roundLabel = round => `${round.no}라운드` + (round.provider ? `, ${round.provider} 제공` : '');
+
 function makeWinnerCell({ winner }) {
   if (!winner) return make('td', 'no-winner', '-');
   return make('td', 'won', make('b', '', winner.name),
-    make('small', '', `${winner.total}명 중 ${winner.number}번, ${formatTime(winner.at)}`));
+    make('small', '', `참가자 ${winner.total}명, ${formatTime(winner.at)}`));
 }
 
 function winnerSummary(rounds) {
@@ -106,7 +108,7 @@ const WinnerTabs = {
     $('noWinners').hidden = people.length > 0;
     $('peopleList').replaceChildren(...people.map(person => make('li', '',
       make('p', 'person', make('b', '', person.name), `${person.rounds.length}개 당첨`),
-      make('ul', '', ...person.rounds.map(round => make('li', '', make('span', '', `${round.no}라운드`), round.prize))))));
+      make('ul', '', ...person.rounds.map(round => make('li', '', make('span', '', `${round.no}라운드`), round.prize + (round.provider ? ` (${round.provider} 제공)` : '')))))));
   }
 };
 
@@ -135,7 +137,7 @@ const Stage = {
     const { show, online, entries } = view;
     const game = show.game;
     const round = show.rounds[game ? game.roundId : show.currentId];
-    $('roundNo').textContent = round ? `${round.no}라운드` : '예정된 라운드 없음';
+    $('roundNo').textContent = round ? roundLabel(round) : '예정된 라운드 없음';
     $('roundPrize').textContent = round ? round.prize : '';
     $('stageMessage').textContent = this.message(show, round, entries);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
@@ -148,7 +150,7 @@ const Stage = {
     $('participants').replaceChildren(...participants.map((p, i) => {
       const isWinner = game.phase === 'revealed' && i === game.winner;
       return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
-        make('b', '', String(i + 1)), p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
+        p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
     }));
 
     this.draw();
@@ -180,7 +182,7 @@ const Stage = {
       case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
       case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
       case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다' : '추첨하고 있습니다';
-      case 'revealed': return person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${game.winner + 1}번 ${person.name}님입니다`;
+      case 'revealed': return person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
     }
     return '';
   },
@@ -250,7 +252,7 @@ const EntryPopup = {
     }
     const round = view.show.rounds[game.roundId];
     const isIn = Boolean(view.entries[game.id]?.[store.me]);
-    $('entryRound').textContent = `${round.no}라운드`;
+    $('entryRound').textContent = roundLabel(round);
     $('entryPrize').textContent = round.prize;
     $('entrySeconds').textContent = `${Math.ceil(left / 1000)}초 남음`;
     $('entryBar').style.width = Math.min(100, left / Rounds.RECRUIT_MS * 100) + '%';

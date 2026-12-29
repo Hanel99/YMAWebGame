@@ -22,10 +22,36 @@ const GameTools = {
 
   text(ctx, text, x, y, size, color) {
     ctx.fillStyle = color;
-    ctx.font = `800 ${Math.round(size)}px ${this.FONT}`;
+    ctx.font = `800 ${size.toFixed(1)}px ${this.FONT}`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
     ctx.fillText(text, x, y);
+  },
+
+  // 닉네임을 상자 안에 가장 크게 들어가도록 최대 세 줄로 나눠 쓴다.
+  name(ctx, name, x, y, maxW, maxH, color, maxSize = 40) {
+    let best = null;
+    const chars = [...name];
+    for (let lines = 1; lines <= Math.min(3, chars.length); lines++) {
+      const perLine = Math.ceil(chars.length / lines);
+      const parts = [];
+      for (let i = 0; i < chars.length; i += perLine) parts.push(chars.slice(i, i + perLine).join('').trim());
+      const size = Math.min(maxSize, maxH / parts.length / 1.15, maxW / Math.max(...parts.map(part => this.widthOf(ctx, part))));
+      if (!best || size > best.size * 1.05) best = { parts, size };
+    }
+    best.parts.forEach((part, i) => {
+      this.text(ctx, part, x, y + (i - (best.parts.length - 1) / 2) * best.size * 1.15, best.size, color);
+    });
+  },
+
+  // 글자 크기 1px당 너비. 매 프레임 쓰이므로 기억해 둔다.
+  widths: new Map(),
+  widthOf(ctx, text) {
+    if (!this.widths.has(text)) {
+      ctx.font = `800 100px ${this.FONT}`;
+      this.widths.set(text, Math.max(0.1, ctx.measureText(text).width / 100));
+    }
+    return this.widths.get(text);
   },
 
   ball(ctx, x, y, radius, color, label) {
@@ -33,12 +59,7 @@ const GameTools = {
     ctx.arc(x, y, radius, 0, Math.PI * 2);
     ctx.fillStyle = color;
     ctx.fill();
-    if (!label) return;
-    ctx.beginPath();
-    ctx.arc(x, y, radius * 0.62, 0, Math.PI * 2);
-    ctx.fillStyle = '#fff';
-    ctx.fill();
-    this.text(ctx, label, x, y + radius * 0.04, radius * (label.length > 2 ? 0.6 : 0.8), this.INK);
+    if (label) this.name(ctx, label, x, y, radius * 1.65, radius * 1.2, this.INK, radius * 0.9);
   },
 
   box(ctx, x, y, w, h, radius, color) {

@@ -7,7 +7,7 @@
     "admins": {
       "$uid": {
         ".read": "auth != null && auth.uid === $uid && root.child('secret/adminPin').exists() && '' + data.val() === '' + root.child('secret/adminPin').val()",
-        ".write": "auth != null && auth.uid === $uid && root.child('secret/adminPin').exists() && '' + newData.val() === '' + root.child('secret/adminPin').val()"
+        ".write": "auth != null && auth.uid === $uid && (!newData.exists() || (root.child('secret/adminPin').exists() && '' + newData.val() === '' + root.child('secret/adminPin').val()))"
       }
     },
     "rooms": {

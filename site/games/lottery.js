@@ -1,4 +1,4 @@
-// 로또 추첨 게임. 참가자 번호가 적힌 공을 섞다가 하나를 뽑는다.
+// 로또 추첨 게임. 참가자 닉네임이 적힌 공을 섞다가 하나를 뽑는다.
 //
 // 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html에 script를 추가한다.
 // 게임 선정 목록과 룰렛에는 저절로 들어간다.
@@ -21,7 +21,7 @@ GAMES.lottery = {
     const EXIT_END = 7600;
     const count = participants.length;
     // 통의 반지름을 1로 두고 계산한다. 인원이 많을수록 공이 작아진다.
-    const r = Math.min(0.17, Math.sqrt(0.34 / Math.max(1, count)));
+    const r = Math.min(0.24, Math.sqrt(0.42 / Math.max(1, count)));
 
     const random = GameTools.random(seed);
 
@@ -92,11 +92,11 @@ GAMES.lottery = {
         ctx.fillStyle = '#2b716b';
         ctx.fill();
 
-        // 뽑은 뒤에는 번호를 가린다. 빠진 번호로 당첨자를 미리 알 수 없게 하기 위해서다.
+        // 뽑은 뒤에는 닉네임을 가린다. 빠진 공으로 당첨자를 미리 알 수 없게 하기 위해서다.
         ctx.globalAlpha = isPicking ? 0.35 : 1;
         balls.forEach((b, i) => {
           if (i === winner && elapsed >= EXIT_START) return;
-          GameTools.ball(ctx, cx + b.x * R, cy + b.y * R, r * R, isPicking ? '#d6dfe6' : GameTools.color(i), isPicking ? '' : String(i + 1));
+          GameTools.ball(ctx, cx + b.x * R, cy + b.y * R, r * R, isPicking ? '#d6dfe6' : GameTools.color(i), isPicking ? '' : participants[i].name);
         });
         ctx.globalAlpha = 1;
         ctx.beginPath();
@@ -108,10 +108,10 @@ GAMES.lottery = {
         if (elapsed < EXIT_START) return;
         const p = Math.min(1, (elapsed - EXIT_START) / (EXIT_END - EXIT_START));
         const fall = p < 0.6 ? (p / 0.6) ** 2 : 1 - 0.22 * Math.sin((p - 0.6) / 0.4 * Math.PI);
-        const bigR = h * 0.085;
+        const bigR = h * 0.1;
         const from = cy + R, to = h * 0.97 - bigR;
         GameTools.ball(ctx, cx, from + (to - from) * fall, bigR * (0.5 + 0.5 * Math.min(1, p / 0.6)),
-          isRevealed ? GameTools.color(winner) : '#fff', isRevealed ? String(winner + 1) : '?');
+          isRevealed ? GameTools.color(winner) : '#fff', isRevealed ? participants[winner].name : '?');
       }
     };
   }
