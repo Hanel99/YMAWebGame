@@ -131,7 +131,7 @@ async function enterAs(name, isAdmin) {
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
 function gameDuration(game) {
   const type = GAMES[game.type];
-  return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length) : type.durationMs;
+  return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length, game.seed) : type.durationMs;
 }
 
 const Stage = {

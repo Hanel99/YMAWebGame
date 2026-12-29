@@ -3,7 +3,7 @@
 // 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html에 script를 추가한다.
 // 게임 선정 목록과 룰렛에는 저절로 들어간다.
 //   title       게임 이름. 화면에는 "로또 게임!"처럼 나온다
-//   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 인원에 따라 다르면 durationMs(인원)으로 만든다
+//   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 판마다 다르면 durationMs(인원, seed) 함수로 만든다
 //   create({ participants, winner, seed })
 //     → { draw(ctx, 너비, 높이, 지난시간ms, 공개했는지) }
 // 당첨자(winner, 0부터)는 미리 정해져 온다. 게임은 그 결과로 끝나는 장면을 보여 주기만 한다.
