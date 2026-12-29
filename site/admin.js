@@ -220,6 +220,12 @@ function renderControls() {
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
+  // 게임을 고른 뒤부터 추첨이 끝날 때까지 바꿀 수 있다.
+  $('speedArea').hidden = !(phase === 'drawing' ? !Stage.isFinished(game) : phase === 'picked' && hasPeople);
+  for (const button of $('speeds').children) {
+    button.setAttribute('aria-pressed', Number(button.value) === Rounds.speedOf(show));
+    button.disabled = locked;
+  }
 }
 
 function renderRounds() {
@@ -329,6 +335,11 @@ $('allGames').addEventListener('click', () => {
   renderGameHint();
   renderControls();
 });
+$('speeds').append(...Rounds.SPEEDS.map(speed => {
+  const button = makeButton(`${speed}배`, () => save(show => Rounds.setSpeed(show, speed, store.now())));
+  button.value = speed;
+  return button;
+}));
 $('pickGame').addEventListener('click', pickGame);
 $('addPersonForm').addEventListener('submit', async event => {
   event.preventDefault();

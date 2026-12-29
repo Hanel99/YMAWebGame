@@ -113,6 +113,10 @@ tr.current td { background: #fff4d9; }
 .steps li { flex: 1; padding-top: 8px; border-top: 4px solid var(--line); color: var(--muted); font-size: 14px; counter-increment: step; }
 .steps li::before { content: counter(step) '. '; }
 .steps li[aria-current=step] { border-color: var(--red); color: var(--ink); font-weight: 800; }
+.speed-label { margin-bottom: 6px; font-weight: 700; font-size: 14px; }
+.speed-label .hint { font-weight: 400; }
+.speeds { margin-bottom: 0; }
+.speeds button { min-width: 0; padding: 0 4px; font-size: 14px; }
 .round-form { display: flex; align-items: flex-end; gap: 8px; margin-bottom: 12px; }
 .round-form .number { width: 76px; flex: none; }
 .round-form .provider { width: 130px; flex: none; }

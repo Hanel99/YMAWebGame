@@ -198,14 +198,15 @@ const Stage = {
       case 'recruiting': return `참가자를 모집하고 있습니다. 지금까지 ${Object.keys(entries[game.id] || {}).length}명`;
       case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
       case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
-      case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다' : '추첨하고 있습니다';
+      case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다'
+        : '추첨하고 있습니다' + (Rounds.speedOf(show) === 1 ? '' : ` (${Rounds.speedOf(show)}배속)`);
       case 'revealed': return this.isRevealing(game, show.rounds) ? '당첨자를 공개합니다!' : person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
     }
     return '';
   },
 
   isPickFinished: game => store.now() >= game.pickedAt + GamePicker.duration(game.candidates),
-  isFinished: game => store.now() >= game.startedAt + gameDuration(game),
+  isFinished: game => Rounds.elapsed(game, store.now()) >= gameDuration(game),
 
   // 공개한 뒤 흐른 시간. 공개 시각은 당첨 기록에 있고, 연출 중에는 hideWinner가 game으로 옮겨 둔다.
   revealElapsed(game, rounds) {
@@ -234,7 +235,7 @@ const Stage = {
       elapsed = store.now() - game.pickedAt;
     } else if (game.phase === 'drawing' || game.phase === 'revealed') {
       const duration = gameDuration(game);
-      elapsed = game.phase === 'revealed' ? duration : Math.min(duration, store.now() - game.startedAt);
+      elapsed = game.phase === 'revealed' ? duration : Math.min(duration, Rounds.elapsed(game, store.now()));
     }
     elapsed = Math.max(0, elapsed);
     const ctx = canvas.getContext('2d');

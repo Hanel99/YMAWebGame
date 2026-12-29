@@ -1,5 +1,5 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game }
+// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game, speed }
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
 //
 // 바꾸는 함수는 show를 직접 고치고, 할 수 없으면 이유(문자열)를 돌려준다.
@@ -123,13 +123,38 @@ const Rounds = {
     if (!game.participants.length) return '참가자가 없습니다. 추가하거나 다시 모집해 주세요.';
     game.winner = pick(game.participants.length);
     game.startedAt = now;
+    game.clock = { at: now, elapsed: 0, before: 0, speed: this.speedOf(show) };
     game.phase = 'drawing';
+  },
+
+  // ---------- 배속 ----------
+  SPEEDS: [0.25, 0.5, 1, 2, 4, 8],
+  // 바뀐 배속이 모든 화면에 도착한 뒤 함께 적용되도록 조금 늦춘다. 안 그러면 장면이 튀거나 뒤로 간다.
+  SPEED_DELAY_MS: 500,
+
+  speedOf: show => show.speed || 1,
+
+  // 배속을 반영한, 게임 장면에서 지난 시간. clock.at에 장면은 elapsed에 있고, 그 전에는 before배로, 그 뒤로는 speed배로 흐른다.
+  elapsed(game, now) {
+    const { at, elapsed, before, speed } = game.clock || { at: game.startedAt, elapsed: 0, before: 0, speed: 1 };
+    return Math.max(0, elapsed + (now - at) * (now < at ? before : speed));
+  },
+
+  // 다음 게임에도 이어진다. 추첨 중이면 그 자리에서 속도만 바뀐다.
+  setSpeed(show, speed, now) {
+    if (!this.SPEEDS.includes(speed)) return '쓸 수 없는 배속입니다.';
+    const game = show.game;
+    if (game?.phase === 'drawing') {
+      const at = now + this.SPEED_DELAY_MS;
+      game.clock = { at, elapsed: this.elapsed(game, at), before: this.speedOf(show), speed };
+    }
+    show.speed = speed;
   },
 
   reveal(show, now, durationMs) {
     const game = show.game;
     if (game?.phase !== 'drawing') return '추첨 중이 아닙니다.';
-    if (now < game.startedAt + durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
+    if (this.elapsed(game, now) < durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
     const person = game.participants[game.winner];
     show.rounds[game.roundId].winner = {
       id: person.id, name: person.name, total: game.participants.length, at: now

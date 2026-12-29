@@ -10,12 +10,18 @@ const InkBattle = {
   INTRO_MS: 1500,
   FINISH_MS: 1500,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
   REVEAL_MS: 1700,     // 공개한 뒤 띠가 걷히고 우승자가 크게 나올 때까지의 시간
-  GOAL: { area: 10, clam: 8 },
+  // 영역 점령에서 이기는 데 필요한 점령 시간. [이 인원까지, 초]
+  // 사람이 많을수록 방해가 심해 점수가 더디게 오르므로 줄여서, 인원과 관계없이 30~40초쯤 걸리게 한다.
+  AREA_GOALS: [[2, 15], [3, 12], [4, 10], [5, 8], [6, 7], [8, 6], [16, 5], [Infinity, 4]],
+  CLAM_GOAL: 8,
+  goal(mode, count) {
+    return mode === 'clam' ? this.CLAM_GOAL : this.AREA_GOALS.find(([max]) => count <= max)[1];
+  },
   ZONE: 0.17,          // 가운데 영역의 중심에서 변까지 거리. 경기장은 한 변이 1인 정사각형
 
   createSim(mode, count, seed, onPaint = () => {}) {
     const random = GameTools.random(seed);
-    const DT = this.STEP_MS / 1000, ZONE = this.ZONE, GOAL = this.GOAL[mode];
+    const DT = this.STEP_MS / 1000, ZONE = this.ZONE, GOAL = this.goal(mode, count);
     const SPEED = 0.19, RANGE = 0.2, RESPAWN = 2.4, HP = 3;
     const crowd = Math.sqrt(count / 6);   // 붐빌수록 덜 쏘게 해 난장판이 되지 않게 한다
     const clampPos = v => Math.max(0.03, Math.min(0.97, v));
@@ -89,7 +95,8 @@ const InkBattle = {
       a.cool = (0.42 + random() * 0.25) * (1 + crowd * 0.55);
       if (!target) { a.cool *= 0.4; return; }
       // 40초를 넘기지 않도록, 시간이 지날수록 앞선 사람이 잘 버틴다.
-      const late = Math.max(0, sim.time - 16) / 5;
+      // 너무 일찍, 세게 도우면 한 사람이 끝까지 쭉 점령해 버리므로 영역 점령은 늦고 약하게 돕는다.
+      const late = mode === 'area' ? Math.max(0, sim.time - 24) / 8 : Math.max(0, sim.time - 16) / 5;
       const isLeading = mode === 'area' ? sim.holder === target.id : target.score >= GOAL - 4;
       const chance = (0.38 + a.skill * 0.3) * (isLeading ? 1 / (1 + late * late) : 1)
         * (mode === 'clam' && late === 0 ? 1 + target.score * 0.12 : 1);
@@ -182,12 +189,18 @@ const InkBattle = {
     for (let i = 0; i < 14 || (!best && i < 60); i++) {
       const simSeed = (seed + i * 7919) >>> 0;
       const sim = this.createSim(mode, count, simSeed);
-      let steps = 0;
-      while (sim.winner === null && (steps * this.STEP_MS < this.LIMIT_MS || i === 59)) { sim.step(); steps++; }
+      let steps = 0, holder = null, heldFrom = 0;
+      while (sim.winner === null && (steps * this.STEP_MS < this.LIMIT_MS || i === 59)) {
+        sim.step();
+        steps++;
+        if (sim.holder !== holder) { holder = sim.holder; heldFrom = sim.time; }
+      }
       if (sim.winner === null) continue;
       const seconds = steps * this.STEP_MS / 1000;
-      const rival = Math.max(0, ...sim.agents.filter(a => a.id !== sim.winner).map(a => a.score)) / this.GOAL[mode];
-      const penalty = Math.max(0, 27.5 - seconds) * 3 + Math.max(0, seconds - 35.5) * 4 + Math.max(0, 0.6 - rival) * 20;
+      const rival = Math.max(0, ...sim.agents.filter(a => a.id !== sim.winner).map(a => a.score)) / this.goal(mode, count);
+      const penalty = Math.max(0, 27.5 - seconds) * 3 + Math.max(0, seconds - 35.5) * 4 + Math.max(0, 0.6 - rival) * 20
+        // 마지막 한 번에 점수를 몰아 딴 판은 피한다.
+        + (mode === 'area' ? Math.max(0, (sim.time - heldFrom) / this.goal(mode, count) - 0.35) * 25 : 0);
       if (!best || penalty < best.penalty) best = { simSeed, steps, winner: sim.winner, penalty, rival };
       if (penalty === 0) break;
     }
@@ -264,7 +277,8 @@ const InkBattle = {
   },
 
   createScene(mode, { participants, winner, seed }) {
-    const { INTRO_MS, STEP_MS, GOAL, ZONE } = this;
+    const { INTRO_MS, STEP_MS, ZONE } = this;
+    const GOAL = this.goal(mode, participants.length);
     const count = participants.length, isClam = mode === 'clam', isStarted = winner !== undefined;
     const dice = GameTools.random(seed ^ 0x5bd1e995);   // 자리 배정과 장식용
     const cols = Math.ceil(Math.sqrt(count)), rows = Math.ceil(count / cols);
@@ -448,11 +462,11 @@ const InkBattle = {
         const rowH = Math.min(46, (h - 60 - logH) / 5), mid = px + panelW / 2;
         GameTools.box(ctx, px, top, panelW, 44 + rowH * 5, 10, '#17443f');
         GameTools.text(ctx, isClam ? '바지락' : '카운트', mid, top + 14, 14, '#fff');
-        GameTools.text(ctx, `먼저 ${GOAL[mode]}${isClam ? '개' : ''}`, mid, top + 31, 11, '#a9cdc8');
+        GameTools.text(ctx, `먼저 ${GOAL}${isClam ? '개' : '초'}`, mid, top + 31, 11, '#a9cdc8');
         ranking.slice(0, 5).forEach((a, i) => {
           const person = personAt[a.id], y = top + 42 + rowH * i;
           GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isWinner(person) ? '#f4b942' : '#2b716b');
-          const bar = (panelW - 8) * a.score / GOAL[mode];
+          const bar = (panelW - 8) * a.score / GOAL;
           if (bar > 4 && !isWinner(person)) GameTools.box(ctx, px + 4, y + rowH - 9, bar, 5, 2, this.paintColor(person));
           ctx.fillStyle = this.paintColor(person);
           ctx.beginPath();
@@ -461,7 +475,7 @@ const InkBattle = {
           const color = isWinner(person) ? GameTools.INK : '#fff';
           const nameW = panelW - 50;
           GameTools.name(ctx, participants[person].name, px + 21 + nameW / 2, y + rowH / 2 - 3, nameW, rowH - 12, color, 13);
-          GameTools.text(ctx, String(Math.floor(a.score + 1e-6)), px + panelW - 16, y + rowH / 2 - 3, 16, color);
+          GameTools.text(ctx, isClam ? String(a.score) : (Math.floor(a.score * 10 + 1e-6) / 10).toFixed(1), px + panelW - 18, y + rowH / 2 - 3, 16, color);
         });
 
         // 점수 아래: 누가 누구를 쓰러뜨렸는지. 새 기록이 위에서 밀고 들어온다.
