@@ -9,6 +9,11 @@
 | `site/index.html` | 관전. 닉네임을 넣고 들어와 참가 여부를 고르고 추첨을 본다. 오른쪽 `당첨자` 탭으로 당첨 내역을 펼친다 |
 | `site/admin.html` | 관리자. 추첨을 진행하고 라운드, 경품, 당첨자를 관리한다 |
 
+## 접속 주소
+
+- 관전: https://hanel99.github.io/YMAWebGame/
+- 관리자: https://hanel99.github.io/YMAWebGame/admin.html
+
 ## 바로 해 보기
 
 Firebase 없이 연습 모드로 해 볼 수 있습니다.
@@ -52,6 +57,12 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 비밀번호는 웹페이지에서 읽을 수 없습니다. 콘솔에서 값을 바꾸면 로그인해 둔 관리자의 권한이 모두 풀립니다. **비밀번호나 서비스 계정 키를 이 저장소에 넣지 마세요.**
 
 다른 Firebase 프로젝트를 쓰려면 `site/firebase-config.js`의 값을 바꿉니다. 이 값은 웹페이지에 공개되는 설정이라 비밀이 아닙니다.
+
+## 인터넷에 올리기
+
+`main`에 푸시하면 GitHub Actions가 `site` 폴더를 GitHub Pages에 자동으로 올립니다. 보통 1~2분 걸리고, 진행 상황은 레포의 Actions 탭에서 봅니다. 바뀐 내용이 안 보이면 Ctrl+F5로 새로고침합니다.
+
+처음 한 번은 레포의 Settings > Pages > Source를 **GitHub Actions**로 바꿔야 합니다. `database.rules.json`은 자동으로 올라가지 않으므로 Firebase 콘솔에서 직접 게시합니다.
 
 ## 추첨 게임 추가하기
 
