@@ -1,0 +1,45 @@
+{
+  "rules": {
+    "secret": {
+      ".read": false,
+      ".write": false
+    },
+    "admins": {
+      "$uid": {
+        ".read": "auth != null && auth.uid === $uid && root.child('secret/adminPin').exists() && '' + data.val() === '' + root.child('secret/adminPin').val()",
+        ".write": "auth != null && auth.uid === $uid && root.child('secret/adminPin').exists() && '' + newData.val() === '' + root.child('secret/adminPin').val()"
+      }
+    },
+    "rooms": {
+      "MAIN": {
+        ".read": "auth != null",
+        "show": {
+          ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()"
+        },
+        "entries": {
+          ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()",
+          "$gameId": {
+            "$uid": {
+              ".write": "auth != null && auth.uid === $uid && root.child('rooms/MAIN/show/game/id').val() === $gameId && root.child('rooms/MAIN/show/game/phase').val() === 'recruiting' && now <= root.child('rooms/MAIN/show/game/recruitEndsAt').val() + 500",
+              ".validate": "newData.hasChildren(['name', 'at'])",
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+              "at": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            }
+          }
+        },
+        "online": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid",
+            "$connection": {
+              ".validate": "newData.hasChildren(['name', 'admin'])",
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+              "admin": { ".validate": "newData.val() === false || (newData.val() === true && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val())" },
+              "$other": { ".validate": false }
+            }
+          }
+        }
+      }
+    }
+  }
+}

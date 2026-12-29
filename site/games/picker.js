@@ -1,0 +1,49 @@
+// 게임 선정 연출. 후보가 둘 이상이면 이름이 가로로 지나가다 하나에 멈추고, "○○ 게임!"을 보여 준다.
+const GamePicker = {
+  SPIN_MS: 5500,
+  TITLE_MS: 2000,
+
+  duration(candidates) {
+    return (candidates.length > 1 ? this.SPIN_MS : 0) + this.TITLE_MS;
+  },
+
+  create({ candidates, type }) {
+    const count = candidates.length;
+    const spinMs = count > 1 ? this.SPIN_MS : 0;
+    const target = Math.ceil(36 / count) * count + candidates.indexOf(type);
+    const titleOf = id => GAMES[id]?.title || id;
+
+    return {
+      draw(ctx, w, h, elapsed) {
+        if (elapsed >= spinMs) {
+          const p = Math.min(1, (elapsed - spinMs) / 350);
+          const text = `${titleOf(type)} 게임!`;
+          const size = Math.min(56, w * 0.95 / text.length) * (0.6 + 0.4 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62));
+          GameTools.text(ctx, text, w / 2, h / 2, size, '#ffd36b');
+          return;
+        }
+        // 마지막 0.4초는 멈춘 채로 두어 결과를 읽을 수 있게 한다.
+        const p = Math.min(1, elapsed / (spinMs - 400));
+        const position = target * (1 - (1 - p) ** 4);
+        const cardW = Math.min(190, w * 0.46), cardH = 96, gap = 12;
+        const first = Math.floor(position - w / cardW), last = Math.ceil(position + w / cardW);
+        for (let i = first; i <= last; i++) {
+          const id = candidates[((i % count) + count) % count];
+          const x = w / 2 + (i - position) * (cardW + gap);
+          const isCenter = Math.abs(i - position) < 0.5;
+          GameTools.box(ctx, x - cardW / 2, h / 2 - cardH / 2, cardW, cardH, 12, isCenter ? '#fff' : '#a9cdc8');
+          GameTools.text(ctx, titleOf(id), x, h / 2, Math.min(28, cardW * 1.2 / titleOf(id).length), GameTools.INK);
+        }
+        ctx.fillStyle = '#ffd36b';
+        for (const side of [-1, 1]) {
+          const tip = h / 2 + side * (cardH / 2 + 6);
+          ctx.beginPath();
+          ctx.moveTo(w / 2, tip);
+          ctx.lineTo(w / 2 - 12, tip + side * 18);
+          ctx.lineTo(w / 2 + 12, tip + side * 18);
+          ctx.fill();
+        }
+      }
+    };
+  }
+};

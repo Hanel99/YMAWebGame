@@ -1,0 +1,65 @@
+// 관전 페이지
+async function enter(name) {
+  const reason = await enterAs(name, false);
+  if (reason) return reason;
+  showGate(false);
+  render();
+  return '';
+}
+
+function showGate(isOpen) {
+  $('gate').hidden = !isOpen;
+  $('content').hidden = isOpen;
+  $('drawer').hidden = isOpen;
+}
+
+function render() {
+  if (!myName) return;
+  $('myName').textContent = myName;
+  Stage.render();
+  WinnerTabs.renderPeople();
+  const rounds = Rounds.sorted(view.show);
+  $('winnerCount').textContent = winnerSummary(rounds);
+  $('drawerCount').textContent = rounds.filter(round => round.winner).length;
+  $('noRounds').hidden = rounds.length > 0;
+  $('roundRows').replaceChildren(...rounds.map(round => make('tr', round.id === view.show.currentId ? 'current' : '',
+    make('td', 'no', String(round.no)), make('td', '', round.prize), makeWinnerCell(round))));
+}
+
+// 오른쪽 당첨자 서랍. 펼친 상태를 기억한다.
+function setDrawer(isOpen) {
+  document.body.classList.toggle('drawer-open', isOpen);
+  $('drawerPanel').inert = !isOpen;
+  $('drawerTab').setAttribute('aria-expanded', isOpen);
+  localStorage.setItem('draw-drawer', isOpen ? '1' : '');
+}
+const isDrawerOpen = () => document.body.classList.contains('drawer-open');
+$('drawerTab').addEventListener('click', () => setDrawer(!isDrawerOpen()));
+window.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && isDrawerOpen()) setDrawer(false);
+});
+setDrawer(localStorage.getItem('draw-drawer') === '1');
+
+$('gateForm').addEventListener('submit', async event => {
+  event.preventDefault();
+  if (!view) return;
+  try {
+    $('gateError').textContent = await enter($('name').value.trim());
+  } catch (error) {
+    $('gateError').textContent = explainError(error);
+  }
+});
+$('rename').addEventListener('click', () => {
+  $('name').value = myName;
+  showGate(true);
+  $('name').focus();
+});
+
+boot(async () => {
+  $('name').value = savedName();
+  // 관리자가 같은 브라우저에서 관전 페이지도 열면 같은 사람으로 이어진다.
+  if (!savedName() || await enter(savedName())) showGate(true);
+}, render);
+WinnerTabs.start();
+Stage.start();
+EntryPopup.start();

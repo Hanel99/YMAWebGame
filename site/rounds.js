@@ -1,0 +1,149 @@
+// 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
+// show = { rounds: { id: { no, prize, winner } }, currentId, game }
+// 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
+//
+// 바꾸는 함수는 show를 직접 고치고, 할 수 없으면 이유(문자열)를 돌려준다.
+const nameKey = name => name.normalize('NFKC').trim().toLowerCase();
+
+const Rounds = {
+  RECRUIT_MS: 10000,
+  // 마감 직전에 누른 응답이 도착할 시간을 준 뒤 참가자를 확정한다.
+  RECRUIT_GRACE_MS: 1000,
+
+  sorted(show) {
+    return Object.entries(show.rounds)
+      .map(([id, round]) => ({ id, ...round }))
+      .sort((a, b) => a.no - b.no);
+  },
+
+  isRunning(show) {
+    return Boolean(show.game) && show.game.phase !== 'revealed';
+  },
+
+  // 아직 당첨자가 없는 라운드 중 번호가 가장 빠른 것
+  nextId(show) {
+    return this.sorted(show).find(round => !round.winner)?.id ?? null;
+  },
+
+  // 사람별 당첨 내역. 직접 추가한 참가자는 매번 ID가 달라지므로 닉네임으로 묶는다.
+  winnersByPerson(show) {
+    const people = new Map();
+    for (const round of this.sorted(show)) {
+      if (!round.winner) continue;
+      const key = nameKey(round.winner.name);
+      if (!people.has(key)) people.set(key, { name: round.winner.name, rounds: [] });
+      people.get(key).rounds.push(round);
+    }
+    return [...people.values()].sort((a, b) => b.rounds.length - a.rounds.length || a.name.localeCompare(b.name, 'ko'));
+  },
+
+  add(show, id, no, prize) {
+    if (this.sorted(show).some(round => round.no === no)) return `${no}라운드가 이미 있습니다.`;
+    show.rounds[id] = { no, prize };
+    if (!show.rounds[show.currentId]) show.currentId = id;
+  },
+
+  remove(show, id) {
+    if (!show.rounds[id]) return '이미 삭제된 라운드입니다.';
+    delete show.rounds[id];
+    if (show.game?.roundId === id) show.game = null;
+    if (show.currentId === id) show.currentId = this.nextId(show);
+  },
+
+  select(show, id) {
+    if (this.isRunning(show)) return '진행 중인 추첨을 먼저 끝내 주세요.';
+    if (!show.rounds[id]) return '삭제된 라운드입니다.';
+    if (show.rounds[id].winner) return '이미 당첨자가 있는 라운드입니다.';
+    show.currentId = id;
+    show.game = null;
+  },
+
+  startRecruit(show, gameId, now) {
+    if (show.game && !['ready', 'picked', 'revealed'].includes(show.game.phase)) return '이미 진행 중입니다.';
+    const round = show.rounds[show.currentId];
+    if (!round) return '진행할 라운드를 먼저 등록해 주세요.';
+    if (round.winner) return '이미 당첨자가 있는 라운드입니다.';
+    show.game = { id: gameId, roundId: show.currentId, phase: 'recruiting', recruitEndsAt: now + this.RECRUIT_MS };
+  },
+
+  // entries: { 사람ID: { name, at } }
+  closeRecruit(show, gameId, entries, seed) {
+    if (show.game?.id !== gameId || show.game.phase !== 'recruiting') return '이미 마감되었습니다.';
+    show.game.participants = Object.entries(entries || {})
+      .sort(([idA, a], [idB, b]) => a.at - b.at || (idA < idB ? -1 : 1))
+      .map(([id, entry]) => ({ id, name: entry.name }));
+    show.game.seed = seed;
+    show.game.phase = 'ready';
+  },
+
+  // 추첨을 시작하기 전까지는 관리자가 참가자를 더하고 뺄 수 있다.
+  canEditPeople: show => ['ready', 'picked'].includes(show.game?.phase),
+
+  addPerson(show, id, name) {
+    if (!this.canEditPeople(show)) return '지금은 참가자를 바꿀 수 없습니다.';
+    const people = show.game.participants;
+    if (people.some(p => p.id === id || nameKey(p.name) === nameKey(name))) return `${name}님은 이미 참가자입니다.`;
+    people.push({ id, name });
+  },
+
+  removePerson(show, id) {
+    if (!this.canEditPeople(show)) return '지금은 참가자를 바꿀 수 없습니다.';
+    const index = show.game.participants.findIndex(p => p.id === id);
+    if (index < 0) return '이미 빠진 참가자입니다.';
+    show.game.participants.splice(index, 1);
+  },
+
+  // candidates: 게임 종류 목록. 하나면 그 게임으로 정하고, 여럿이면 그중에서 뽑는다.
+  // pick(n): 0 이상 n 미만의 무작위 정수
+  pickGame(show, candidates, now, pick) {
+    if (!this.canEditPeople(show)) return '참가자가 확정된 뒤 게임을 고를 수 있습니다.';
+    if (!show.game.participants.length) return '참가자가 없습니다. 추가하거나 다시 모집해 주세요.';
+    if (!candidates.length) return '게임을 하나 이상 선택해 주세요.';
+    show.game.candidates = candidates;
+    show.game.type = candidates[pick(candidates.length)];
+    show.game.pickedAt = now;
+    show.game.phase = 'picked';
+  },
+
+  // pickMs: 게임 선정 연출 시간
+  startDraw(show, now, pickMs, pick) {
+    const game = show.game;
+    if (game?.phase !== 'picked') return '게임을 고른 뒤 시작할 수 있습니다.';
+    if (now < game.pickedAt + pickMs) return '게임 선정이 끝난 뒤 시작할 수 있습니다.';
+    if (!game.participants.length) return '참가자가 없습니다. 추가하거나 다시 모집해 주세요.';
+    game.winner = pick(game.participants.length);
+    game.startedAt = now;
+    game.phase = 'drawing';
+  },
+
+  reveal(show, now, durationMs) {
+    const game = show.game;
+    if (game?.phase !== 'drawing') return '추첨 중이 아닙니다.';
+    if (now < game.startedAt + durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
+    const person = game.participants[game.winner];
+    show.rounds[game.roundId].winner = {
+      id: person.id, name: person.name, number: game.winner + 1, total: game.participants.length, at: now
+    };
+    game.phase = 'revealed';
+  },
+
+  abort(show) {
+    if (!this.isRunning(show)) return '진행 중인 추첨이 없습니다.';
+    show.game = null;
+  },
+
+  next(show) {
+    if (this.isRunning(show)) return '진행 중인 추첨을 먼저 끝내 주세요.';
+    show.game = null;
+    show.currentId = this.nextId(show);
+  },
+
+  // 당첨을 취소하고 그 라운드를 다시 진행할 수 있게 한다.
+  cancelWinner(show, id) {
+    if (!show.rounds[id]?.winner) return '취소할 당첨자가 없습니다.';
+    delete show.rounds[id].winner;
+    if (this.isRunning(show)) return;
+    show.game = null;
+    show.currentId = id;
+  }
+};

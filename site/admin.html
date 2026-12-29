@@ -1,0 +1,121 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <title>경품 추첨 관리자</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f4b942'/><circle cx='16' cy='16' r='8' fill='white'/></svg>">
+  <link rel="stylesheet" href="style.css">
+</head>
+<body>
+  <header>
+    <h1>경품 추첨 관리자</h1>
+    <nav>
+      <a data-page href="index.html" target="_blank" rel="noopener">관전 페이지</a>
+    </nav>
+    <p id="connection" role="status">연결하는 중</p>
+  </header>
+  <p id="notice" class="notice" hidden></p>
+  <main id="gate" class="gate" hidden>
+    <form id="gateForm">
+      <h2>관리자 로그인</h2>
+      <label for="name">닉네임</label>
+      <input id="name" maxlength="10" autocomplete="username" required>
+      <label for="pin">관리자 비밀번호</label>
+      <input id="pin" type="password" autocomplete="current-password" required>
+      <p id="gateError" class="error-text" role="alert"></p>
+      <button class="primary">로그인</button>
+    </form>
+  </main>
+  <main id="content" class="columns" hidden>
+    <div>
+      <section class="controls">
+        <ol id="steps" class="steps"><li>참가자 모집</li><li>게임 선정</li><li>게임 시작</li><li>당첨자 발표</li></ol>
+        <fieldset id="gameArea" class="games" hidden>
+          <legend>추첨 게임</legend>
+          <div id="gameList" class="game-list"></div>
+          <button id="allGames" type="button" class="link">전체 선택</button>
+          <p id="gameHint" class="hint" role="status"></p>
+        </fieldset>
+        <div class="actions">
+          <button id="draw" type="button" class="primary">게임 시작</button>
+          <button id="pickGame" type="button">게임 선정</button>
+          <button id="recruit" type="button">참가자 모집</button>
+          <button id="reveal" type="button" class="primary">공개하기</button>
+          <button id="next" type="button" class="primary">다음 라운드</button>
+          <button id="abort" type="button">중단</button>
+        </div>
+      </section>
+      <section class="stage">
+        <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
+        <canvas id="canvas" hidden></canvas>
+        <p id="stageMessage" class="message" role="status"></p>
+      </section>
+      <section id="participantArea" hidden>
+        <h2 id="participantCount"></h2>
+        <ol id="participants" class="participants"></ol>
+      </section>
+      <form id="addPersonForm" class="round-form" hidden>
+        <div class="grow"><label for="personName">참가자 직접 추가</label><input id="personName" list="onlineNames" maxlength="10" autocomplete="off" placeholder="접속자를 고르거나 이름 입력" required></div>
+        <button class="dark">추가</button>
+        <datalist id="onlineNames"></datalist>
+      </form>
+    </div>
+    <div>
+      <section>
+        <h2>라운드와 당첨자</h2>
+        <p id="winnerCount" class="summary"></p>
+        <form id="roundForm" class="round-form">
+          <div class="number"><label for="newNo">번호</label><input id="newNo" type="number" min="1" max="9999" step="1" required></div>
+          <div class="grow"><label for="newPrize">경품</label><input id="newPrize" maxlength="40" autocomplete="off" required></div>
+          <button class="dark">추가</button>
+        </form>
+        <div class="tabs">
+          <button id="tabRounds" type="button">라운드별</button>
+          <button id="tabPeople" type="button">사람별</button>
+        </div>
+        <div id="roundView">
+        <div class="table-scroll">
+          <table>
+            <thead><tr><th>번호</th><th>경품</th><th>당첨자</th><th></th></tr></thead>
+            <tbody id="roundRows"></tbody>
+          </table>
+        </div>
+        <p id="noRounds" class="hint">라운드 번호와 경품을 추가하면 추첨을 시작할 수 있습니다.</p>
+        </div>
+        <div id="peopleView" hidden>
+          <ul id="peopleList" class="people"></ul>
+          <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
+        </div>
+      </section>
+      <section>
+        <h2 id="onlineCount"></h2>
+        <ul id="onlineList" class="online"></ul>
+      </section>
+    </div>
+  </main>
+  <dialog id="entryPopup" class="entry" aria-labelledby="entryTitle">
+    <p class="round-title"><span id="entryRound"></span> <strong id="entryPrize"></strong></p>
+    <h2 id="entryTitle">이번 게임에 참가할까요?</h2>
+    <p id="entryStatus" class="entry-status" role="status"></p>
+    <div class="actions">
+      <button id="entryYes" type="button">네, 참가하기</button>
+      <button id="entryNo" type="button">아니오</button>
+    </div>
+    <div class="bar"><span id="entryBar"></span></div>
+    <p id="entrySeconds" class="hint"></p>
+  </dialog>
+  <p id="toast" class="toast" role="alert"></p>
+
+  <script src="firebase-config.js"></script>
+  <script src="store.js"></script>
+  <script src="rounds.js"></script>
+  <script src="games/tools.js"></script>
+  <script src="games/lottery.js"></script>
+  <script src="games/race.js"></script>
+  <script src="games/cards.js"></script>
+  <script src="games/picker.js"></script>
+  <script src="common.js"></script>
+  <script src="admin.js"></script>
+</body>
+</html>

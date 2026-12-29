@@ -1,0 +1,275 @@
+// 관전, 관리자 페이지가 함께 쓰는 화면 기능.
+const $ = id => document.getElementById(id);
+const NAME_MAX = 10;
+
+let store = null;
+let view = null;    // 가장 최근에 받은 { show, entries, online, connected }
+let myName = '';    // 입장한 뒤의 닉네임
+
+// ---------- 공통 도구 ----------
+function make(tag, className, ...children) {
+  const el = document.createElement(tag);
+  if (className) el.className = className;
+  el.append(...children);
+  return el;
+}
+
+function makeButton(text, onClick, className) {
+  const button = make('button', className || '', text);
+  button.type = 'button';
+  button.addEventListener('click', onClick);
+  return button;
+}
+
+const formatTime = at => new Date(at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+let toastTimer;
+function toast(text) {
+  $('toast').textContent = text;
+  $('toast').classList.add('show');
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => $('toast').classList.remove('show'), 3500);
+}
+
+function fail(error) {
+  console.error(error);
+  $('connection').textContent = '연결 실패';
+  $('notice').textContent = explainError(error);
+  $('notice').className = 'notice error';
+  $('notice').hidden = false;
+}
+
+// 설정을 빠뜨렸을 때 무엇을 해야 하는지 알려 준다.
+function explainError(error) {
+  const text = `${error?.code || ''} ${error?.message || error}`;
+  if (/OFFLINE/.test(text)) return '연결이 끊겼습니다. 다시 연결되면 시도해 주세요.';
+  if (/NO_DATABASE_URL/.test(text)) return 'firebase-config.js에 databaseURL을 넣어 주세요.';
+  if (/configuration-not-found|operation-not-allowed|admin-restricted/.test(text)) return 'Firebase에 연결하지 못했습니다. Firebase 콘솔의 Authentication에서 익명 로그인을 켜 주세요.';
+  if (/api-key|invalid-api/i.test(text)) return 'Firebase에 연결하지 못했습니다. firebase-config.js의 apiKey를 확인해 주세요.';
+  if (isDenied(error)) return '데이터베이스가 접근을 거부했습니다. Realtime Database의 규칙 탭에 최신 database.rules.json 내용을 게시해 주세요.';
+  return '연결하지 못했습니다. 인터넷 연결을 확인해 주세요. (' + text.trim() + ')';
+}
+
+// 연습 모드로 열었으면 다른 페이지로 갈 때도 유지한다.
+function keepPracticeLinks() {
+  if (!new URLSearchParams(location.search).has('practice')) return;
+  for (const a of document.querySelectorAll('a[data-page]')) a.href += '?practice';
+}
+
+async function boot(onReady, onRender) {
+  keepPracticeLinks();
+  try {
+    store = await createStore();
+    let isFirst = true;
+    store.start(next => {
+      view = next;
+      $('connection').textContent = store.mode === 'practice' ? '연습 모드' : next.connected ? '연결됨' : '다시 연결하는 중';
+      if (isFirst) {
+        isFirst = false;
+        Promise.resolve(onReady()).catch(fail);
+      }
+      onRender();
+    }, fail);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+// ---------- 당첨 기록 (관전, 관리자 공통) ----------
+function makeWinnerCell({ winner }) {
+  if (!winner) return make('td', 'no-winner', '-');
+  return make('td', 'won', make('b', '', winner.name),
+    make('small', '', `${winner.total}명 중 ${winner.number}번, ${formatTime(winner.at)}`));
+}
+
+function winnerSummary(rounds) {
+  return `${rounds.length}라운드 중 ${rounds.filter(round => round.winner).length}라운드 당첨`;
+}
+
+// 라운드별 / 사람별 보기 전환
+const WinnerTabs = {
+  start() {
+    $('tabRounds').addEventListener('click', () => this.show(false));
+    $('tabPeople').addEventListener('click', () => this.show(true));
+    this.show(false);
+  },
+
+  show(isPeople) {
+    $('tabRounds').setAttribute('aria-pressed', !isPeople);
+    $('tabPeople').setAttribute('aria-pressed', isPeople);
+    $('roundView').hidden = isPeople;
+    $('peopleView').hidden = !isPeople;
+  },
+
+  renderPeople() {
+    const people = Rounds.winnersByPerson(view.show);
+    $('noWinners').hidden = people.length > 0;
+    $('peopleList').replaceChildren(...people.map(person => make('li', '',
+      make('p', 'person', make('b', '', person.name), `${person.rounds.length}개 당첨`),
+      make('ul', '', ...person.rounds.map(round => make('li', '', make('span', '', `${round.no}라운드`), round.prize))))));
+  }
+};
+
+// ---------- 닉네임 ----------
+// 연습 모드는 탭마다 다른 사람이므로 탭별로 기억한다.
+const nameStorage = () => store.mode === 'practice' ? sessionStorage : localStorage;
+const savedName = () => nameStorage().getItem('draw-name') || '';
+
+async function enterAs(name, isAdmin) {
+  const key = nameKey(name);
+  if (!key) return '닉네임을 입력해 주세요.';
+  if (view.online.some(p => p.id !== store.me && nameKey(p.name) === key)) return '이미 사용 중인 닉네임입니다.';
+  await store.enter(name, isAdmin);
+  myName = name;
+  nameStorage().setItem('draw-name', name);
+  return '';
+}
+
+// ---------- 진행 화면 (관전, 관리자 공통) ----------
+const Stage = {
+  key: '',
+  scene: null,
+  makePersonButton: null,   // 관리자 페이지에서 참가자 옆에 붙이는 버튼
+
+  render() {
+    const { show, online, entries } = view;
+    const game = show.game;
+    const round = show.rounds[game ? game.roundId : show.currentId];
+    $('roundNo').textContent = round ? `${round.no}라운드` : '예정된 라운드 없음';
+    $('roundPrize').textContent = round ? round.prize : '';
+    $('stageMessage').textContent = this.message(show, round, entries);
+    $('onlineCount').textContent = `${online.length}명 접속 중`;
+    $('onlineList').replaceChildren(...online.map(p =>
+      make('li', '', p.name + (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
+
+    const participants = game?.participants || [];
+    $('participantArea').hidden = participants.length === 0;
+    $('participantCount').textContent = `참가자 ${participants.length}명`;
+    $('participants').replaceChildren(...participants.map((p, i) => {
+      const isWinner = game.phase === 'revealed' && i === game.winner;
+      return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
+        make('b', '', String(i + 1)), p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
+    }));
+
+    this.draw();
+  },
+
+  // 지금 보여 줄 장면을 고른다: 게임 선정 연출 또는 추첨 게임
+  updateScene(game) {
+    let key = '', create = null;
+    if (game?.phase === 'picked' && !this.isPickFinished(game)) {
+      key = `pick/${game.pickedAt}`;
+      create = () => GamePicker.create(game);
+    } else if (game?.type && GAMES[game.type] && game.participants.length) {
+      // 당첨자가 정해지거나 참가자가 바뀌면 새로 만든다. seed가 같아 모습은 이어진다.
+      key = [game.id, game.type, game.winner, ...game.participants.map(p => p.id)].join('/');
+      create = () => GAMES[game.type].create(game);
+    }
+    if (key === this.key) return;
+    this.key = key;
+    this.scene = create?.() || null;
+    $('canvas').hidden = !this.scene;
+  },
+
+  message(show, round, entries) {
+    const game = show.game;
+    if (!game) return round ? '곧 참가자를 모집합니다' : '관리자가 라운드를 준비하고 있습니다';
+    const person = game.participants[game.winner];
+    switch (game.phase) {
+      case 'recruiting': return `참가자를 모집하고 있습니다. 지금까지 ${Object.keys(entries[game.id] || {}).length}명`;
+      case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
+      case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
+      case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다' : '추첨하고 있습니다';
+      case 'revealed': return person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${game.winner + 1}번 ${person.name}님입니다`;
+    }
+    return '';
+  },
+
+  isPickFinished: game => store.now() >= game.pickedAt + GamePicker.duration(game.candidates),
+  isFinished: game => store.now() >= game.startedAt + GAMES[game.type].durationMs,
+
+  draw() {
+    const game = view?.show.game;
+    this.updateScene(game);
+    if (!this.scene) return;
+    const canvas = $('canvas');
+    const width = canvas.clientWidth, height = canvas.clientHeight;
+    if (!width) return;
+    const ratio = window.devicePixelRatio || 1;
+    if (canvas.width !== Math.round(width * ratio) || canvas.height !== Math.round(height * ratio)) {
+      canvas.width = Math.round(width * ratio);
+      canvas.height = Math.round(height * ratio);
+    }
+    let elapsed = 0;
+    if (this.key.startsWith('pick/')) {
+      elapsed = store.now() - game.pickedAt;
+    } else if (game.phase === 'drawing' || game.phase === 'revealed') {
+      const duration = GAMES[game.type].durationMs;
+      elapsed = game.phase === 'revealed' ? duration : Math.min(duration, store.now() - game.startedAt);
+    }
+    elapsed = Math.max(0, elapsed);
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    this.scene.draw(ctx, width, height, elapsed, game.phase === 'revealed');
+  },
+
+  // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
+  loop() {
+    const game = view?.show.game;
+    if (['picked', 'drawing'].includes(game?.phase)) {
+      Stage.draw();
+      const text = Stage.message(view.show, null, view.entries);
+      if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
+    }
+    requestAnimationFrame(Stage.loop);
+  },
+
+  start() {
+    window.addEventListener('resize', () => this.draw());
+    this.loop();
+  }
+};
+
+// ---------- 참가 여부 팝업 (관전, 관리자 공통) ----------
+const EntryPopup = {
+  start() {
+    $('entryPopup').addEventListener('cancel', event => event.preventDefault());
+    $('entryYes').addEventListener('click', () => this.answer(true));
+    $('entryNo').addEventListener('click', () => this.answer(false));
+    setInterval(() => this.update(), 100);
+  },
+
+  update() {
+    const game = view?.show.game;
+    const left = game?.phase === 'recruiting' ? game.recruitEndsAt - store.now() : 0;
+    const popup = $('entryPopup');
+    if (!myName || left <= 0) {
+      if (popup.open) popup.close();
+      return;
+    }
+    const round = view.show.rounds[game.roundId];
+    const isIn = Boolean(view.entries[game.id]?.[store.me]);
+    $('entryRound').textContent = `${round.no}라운드`;
+    $('entryPrize').textContent = round.prize;
+    $('entrySeconds').textContent = `${Math.ceil(left / 1000)}초 남음`;
+    $('entryBar').style.width = Math.min(100, left / Rounds.RECRUIT_MS * 100) + '%';
+    const status = isIn ? '참가합니다' : '참가하지 않음';
+    if ($('entryStatus').textContent !== status) $('entryStatus').textContent = status;
+    $('entryPopup').classList.toggle('in', isIn);
+    $('entryYes').setAttribute('aria-pressed', isIn);
+    $('entryNo').setAttribute('aria-pressed', !isIn);
+    if (!popup.open) popup.showModal();
+  },
+
+  async answer(isIn) {
+    const game = view.show.game;
+    if (game?.phase !== 'recruiting') return;
+    try {
+      await store.setEntry(game.id, isIn ? myName : null);
+    } catch (error) {
+      toast(isDenied(error) ? '모집이 끝나 반영하지 못했습니다.' : explainError(error));
+    }
+    this.update();
+  }
+};
