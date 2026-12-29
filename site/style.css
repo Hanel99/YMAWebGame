@@ -64,6 +64,24 @@ label { font-weight: 700; font-size: 14px; }
 .participants .winner { background: var(--gold); border-color: var(--gold); font-weight: 800; }
 .online { display: flex; flex-wrap: wrap; gap: 4px 16px; }
 
+.stage-speech { margin-top: 10px; padding: 12px 16px; border-radius: var(--radius); background: #fff; color: var(--ink); font-size: 18px; font-weight: 700; }
+
+/* 채팅, 당첨자의 한마디 */
+.chat-box { position: relative; margin-bottom: 8px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.chat-list { height: 260px; padding: 10px 14px; overflow-y: auto; overscroll-behavior: contain; font-size: 15px; }
+.chat-list li { padding: 3px 0; }
+.chat-list b { margin-right: 8px; }
+.chat-list .mine b { color: var(--felt); }
+.chat-list .remove { min-height: 24px; width: 24px; margin-left: 4px; padding: 0; border: 0; background: none; color: #a12616; font-size: 18px; line-height: 1; }
+#chatEmpty { position: absolute; top: 12px; left: 14px; }
+#chatJump { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--ink); border-color: var(--ink); color: #fff; }
+.chat .round-form { margin-bottom: 0; }
+#clearChat { padding: 0; }
+.speech-form { display: grid; gap: 8px; padding: 14px; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; }
+.speech-form .round-form { margin-bottom: 0; }
+#clearSpeech { justify-self: start; }
+#entryTitle:focus { outline: none; }
+
 /* 표 */
 .table-scroll { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; background: #fff; border-radius: var(--radius); overflow: hidden; }

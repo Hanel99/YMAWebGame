@@ -56,7 +56,16 @@
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <canvas id="canvas" hidden></canvas>
         <p id="stageMessage" class="message" role="status"></p>
+        <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
+      <button id="clearSpeech" type="button" class="small" hidden>당첨자의 한마디 지우기</button>
+      <form id="speechForm" class="speech-form" hidden>
+        <label for="speechText">당첨을 축하합니다! 한마디를 남겨 주세요. 다시 쓰면 새 말로 바뀝니다.</label>
+        <div class="round-form">
+          <div class="grow"><input id="speechText" maxlength="60" autocomplete="off" placeholder="예: 감사합니다! 잘 쓸게요" required></div>
+          <button class="primary">남기기</button>
+        </div>
+      </form>
       <section id="participantArea" hidden>
         <h2 id="participantCount"></h2>
         <ol id="participants" class="participants"></ol>
@@ -95,6 +104,19 @@
           <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
         </div>
       </section>
+      <section class="chat">
+        <h2>채팅</h2>
+        <button id="clearChat" type="button" class="link">채팅 모두 지우기</button>
+        <div class="chat-box">
+          <ul id="chatList" class="chat-list" tabindex="0" aria-label="채팅 내용"></ul>
+          <p id="chatEmpty" class="hint">첫 메시지를 남겨 보세요.</p>
+          <button id="chatJump" type="button" class="small" hidden>새 메시지 보기</button>
+        </div>
+        <form id="chatForm" class="round-form">
+          <div class="grow"><input id="chatText" maxlength="100" autocomplete="off" aria-label="메시지" placeholder="메시지 입력" required></div>
+          <button class="dark">보내기</button>
+        </form>
+      </section>
       <section>
         <h2 id="onlineCount"></h2>
         <ul id="onlineList" class="online"></ul>
@@ -112,7 +134,7 @@
   </main>
   <dialog id="entryPopup" class="entry" aria-labelledby="entryTitle">
     <p class="round-title"><span id="entryRound"></span> <strong id="entryPrize"></strong></p>
-    <h2 id="entryTitle">이번 게임에 참가할까요?</h2>
+    <h2 id="entryTitle" tabindex="-1">이번 게임에 참가할까요?</h2>
     <p id="entryStatus" class="entry-status" role="status"></p>
     <div class="actions">
       <button id="entryYes" type="button">네, 참가하기</button>
@@ -135,6 +157,7 @@
   <script src="games/marble.js"></script>
   <script src="games/picker.js"></script>
   <script src="common.js"></script>
+  <script src="chat.js"></script>
   <script src="admin.js"></script>
 </body>
 </html>

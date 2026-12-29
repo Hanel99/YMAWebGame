@@ -87,6 +87,27 @@ function abort() {
   if (confirm('진행 중인 추첨을 중단할까요? 라운드는 그대로 남습니다.')) save(show => Rounds.abort(show));
 }
 
+Chat.makeButtons = message => {
+  const button = makeButton('×', async () => {
+    try {
+      await store.removeChat(message.n);
+    } catch (error) {
+      toast(explainError(error));
+    }
+  }, 'remove');
+  button.setAttribute('aria-label', `${message.name}님의 메시지 지우기`);
+  return [button];
+};
+
+async function clearChat() {
+  if (!confirm('채팅을 모두 지울까요? 되돌릴 수 없습니다.')) return;
+  try {
+    await store.clearChat();
+  } catch (error) {
+    toast(explainError(error));
+  }
+}
+
 function cancelWinner(round) {
   if (confirm(`${round.no}라운드 ${round.winner.name}님의 당첨을 취소하고 다시 진행할까요?`)) save(show => Rounds.cancelWinner(show, round.id));
 }
@@ -220,6 +241,8 @@ function renderControls() {
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
+  $('clearSpeech').hidden = $('stageSpeech').hidden;
+  $('clearSpeech').disabled = locked;
   // 게임을 고른 뒤부터 추첨이 끝날 때까지 바꿀 수 있다.
   $('speedArea').hidden = !(phase === 'drawing' ? !Stage.isFinished(game) : phase === 'picked' && hasPeople);
   for (const button of $('speeds').children) {
@@ -355,6 +378,10 @@ boot(async () => {
 WinnerTabs.start();
 Stage.start();
 EntryPopup.start();
+Chat.start();
+Speech.start();
+$('clearChat').addEventListener('click', clearChat);
+$('clearSpeech').addEventListener('click', () => save(show => { if (show.game) delete show.game.speech; }));
 setInterval(() => {
   closeRecruitIfDue();
   if (isAdmin && ['picked', 'drawing'].includes(view?.show.game?.phase)) renderControls();

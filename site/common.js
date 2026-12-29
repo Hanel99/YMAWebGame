@@ -170,6 +170,8 @@ const Stage = {
         p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
     }));
 
+    Speech.render();
+    Chat.render();
     this.draw();
   },
 
@@ -291,7 +293,11 @@ const EntryPopup = {
     $('entryPopup').classList.toggle('in', isIn);
     $('entryYes').setAttribute('aria-pressed', isIn);
     $('entryNo').setAttribute('aria-pressed', !isIn);
-    if (!popup.open) popup.showModal();
+    if (!popup.open) {
+      popup.showModal();
+      // 채팅을 치던 중에 떠도 엔터나 스페이스로 잘못 고르지 않게, 버튼이 아닌 제목에 초점을 둔다.
+      $('entryTitle').focus();
+    }
   },
 
   async answer(isIn) {

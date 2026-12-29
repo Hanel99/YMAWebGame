@@ -1,16 +1,24 @@
 // 데이터 저장과 실시간 공유. Firebase와 연습 모드(주소 끝에 ?practice)를 같은 방법으로 쓴다.
 //   me / mode / now()          내 고유 ID / 'firebase' 또는 'practice' / 모든 기기가 공유하는 시각
-//   start(onChange, onError)   { show, entries, online, connected }가 바뀔 때마다 호출
+//   start(onChange, onError)   { show, entries, online, chat, connected }가 바뀔 때마다 호출
 //   enter(name, isAdmin)       접속자 목록에 표시
 //   loginAdmin(pin)            성공하면 true.  isAdmin()은 이미 로그인한 기기인지 확인
 //   watchAdmin(onRevoked)      비밀번호가 바뀌는 등 관리자 권한이 사라지면 호출
 //   leave() / logout()         접속 표시를 지운다 / 관리자 권한까지 지운다
 //   mutate(change)             관리자만. 최신 show를 change로 고쳐 저장. 실패 이유 또는 ''를 돌려준다
 //   watchArchives(onChange, onError) / saveArchive(id, archive)   관리자만. 행사별 최종본. null을 저장하면 삭제
+//   sendChat(name, text)       채팅. 최근 CHAT_MAX개만 남는다.  removeChat(n) / clearChat()은 관리자만
+//   saveSpeech(text)           당첨자의 한마디. 발표 중인 게임의 당첨자만
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
 const ROOM_PATH = 'rooms/MAIN';
 const ARCHIVE_PATH = 'history/MAIN';
+
+// 채팅은 정해진 칸 수만 두고 돌려쓴다. n번째 메시지가 n - CHAT_MAX번째 것을 덮어쓰므로 데이터가 쌓이지 않는다.
+// next는 다음 메시지 번호. 데이터베이스 규칙도 이 순서를 지키는지 검사하므로 값을 바꾸면 규칙도 함께 고친다.
+const CHAT_MAX = 100;
+const chatSlot = n => 's' + n % CHAT_MAX;
+const chatMessages = chat => Object.values(chat?.items || {}).sort((a, b) => a.n - b.n);
 
 // Firebase는 빈 값(null, 빈 목록)을 저장하지 않으므로 읽을 때 기본 모양을 채운다.
 function normalizeShow(raw) {
@@ -48,7 +56,7 @@ async function createFirebaseStore(config) {
   const user = (await authMod.signInAnonymously(auth)).user;
   const at = path => db.ref(database, path);
   const adminRef = at('admins/' + user.uid);
-  let show, entries, online, connected = false, offset = 0;
+  let show, entries, online, chat = {}, connected = false, offset = 0;
   let profile = null, myConnection = null, reportError = () => {}, stopWatching = () => {}, stopArchives = () => {};
 
   async function publishProfile() {
@@ -68,11 +76,12 @@ async function createFirebaseStore(config) {
     start(onChange, onError) {
       reportError = onError;
       const emit = () => {
-        if (show && entries && online) onChange({ show, entries, online, connected });
+        if (show && entries && online) onChange({ show, entries, online, chat: chatMessages(chat), connected });
       };
       db.onValue(at('.info/serverTimeOffset'), snap => { offset = snap.val() || 0; });
       db.onValue(at(ROOM_PATH + '/show'), snap => { show = normalizeShow(snap.val()); emit(); }, onError);
       db.onValue(at(ROOM_PATH + '/entries'), snap => { entries = snap.val() || {}; emit(); }, onError);
+      db.onValue(at(ROOM_PATH + '/chat'), snap => { chat = snap.val() || {}; emit(); }, onError);
       db.onValue(at(ROOM_PATH + '/online'), snap => {
         online = Object.entries(snap.val() || {}).map(([id, connections]) => {
           const list = Object.values(connections);
@@ -142,7 +151,30 @@ async function createFirebaseStore(config) {
       if (!connected) throw new Error('OFFLINE');
       await db.set(at(`${ROOM_PATH}/entries/${gameId}/${user.uid}`), name ? { name, at: db.serverTimestamp() } : null);
     },
-    clearEntries: () => db.remove(at(ROOM_PATH + '/entries'))
+    clearEntries: () => db.remove(at(ROOM_PATH + '/entries')),
+    async sendChat(name, text) {
+      if (!connected) throw new Error('OFFLINE');
+      // 여럿이 동시에 보내면 같은 번호를 쓰게 되어 하나만 저장된다. 나머지는 최신 번호로 다시 보낸다.
+      for (let attempt = 1; ; attempt++) {
+        const n = (await db.get(at(ROOM_PATH + '/chat/next'))).val() || 0;
+        try {
+          await db.update(at(ROOM_PATH + '/chat'), {
+            next: n + 1,
+            ['items/' + chatSlot(n)]: { n, uid: user.uid, name, text, admin: Boolean(profile?.admin), at: db.serverTimestamp() }
+          });
+          return;
+        } catch (error) {
+          if (!isDenied(error) || attempt >= 8) throw error;
+          await new Promise(resolve => setTimeout(resolve, Math.random() * 120 * attempt));
+        }
+      }
+    },
+    removeChat: n => db.remove(at(`${ROOM_PATH}/chat/items/${chatSlot(n)}`)),
+    clearChat: () => db.remove(at(ROOM_PATH + '/chat/items')),
+    async saveSpeech(text) {
+      if (!connected) throw new Error('OFFLINE');
+      await db.set(at(ROOM_PATH + '/show/game/speech'), text);
+    }
   };
 }
 
@@ -150,7 +182,7 @@ const isDenied = error => /permission.?denied/i.test(`${error?.code || ''} ${err
 
 // 연습 모드: 같은 브라우저의 탭끼리만 공유한다. 탭 하나가 한 사람이고 관리자 비밀번호는 검사하지 않는다.
 function createPracticeStore() {
-  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives' };
+  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives', chat: 'draw-chat' };
   const EXPIRE_MS = 90000;
   let me = sessionStorage.getItem('draw-me');
   if (!me) {
@@ -166,6 +198,7 @@ function createPracticeStore() {
       show: normalizeShow(read(KEY.show)),
       entries: read(KEY.entries),
       online: Object.entries(read(KEY.online)).map(([id, p]) => ({ id, name: p.name, admin: p.admin })),
+      chat: chatMessages(read(KEY.chat)),
       connected: true
     });
     onArchives(read(KEY.archives));
@@ -232,6 +265,20 @@ function createPracticeStore() {
       else delete all[gameId][me];
       write(KEY.entries, all);
     },
-    clearEntries: async () => write(KEY.entries, {})
+    clearEntries: async () => write(KEY.entries, {}),
+    async sendChat(name, text) {
+      const chat = read(KEY.chat), n = chat.next || 0;
+      write(KEY.chat, { next: n + 1, items: { ...chat.items, [chatSlot(n)]: { n, uid: me, name, text, admin: Boolean(profile?.admin), at: Date.now() } } });
+    },
+    async removeChat(n) {
+      const chat = read(KEY.chat);
+      delete chat.items?.[chatSlot(n)];
+      write(KEY.chat, chat);
+    },
+    clearChat: async () => write(KEY.chat, { next: read(KEY.chat).next || 0 }),
+    async saveSpeech(text) {
+      const show = read(KEY.show);
+      if (show.game?.phase === 'revealed') write(KEY.show, { ...show, game: { ...show.game, speech: text } });
+    }
   };
 }

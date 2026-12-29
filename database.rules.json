@@ -20,7 +20,13 @@
       "MAIN": {
         ".read": "auth != null",
         "show": {
-          ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()"
+          ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()",
+          "game": {
+            "speech": {
+              ".write": "auth != null && newData.exists() && root.child('rooms/MAIN/show/game/phase').val() === 'revealed' && root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/id').val() === auth.uid",
+              ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            }
+          }
         },
         "entries": {
           ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()",
@@ -33,6 +39,27 @@
               "$other": { ".validate": false }
             }
           }
+        },
+        "chat": {
+          ".write": "(auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val())",
+          "next": {
+            ".write": "auth != null && newData.exists()",
+            ".validate": "newData.isNumber() && ((!data.exists() && newData.val() === 1) || (data.exists() && newData.val() === data.val() + 1)) && newData.parent().child('items/s' + ((newData.val() - 1) % 100)).child('n').val() === newData.val() - 1"
+          },
+          "items": {
+            "$slot": {
+              ".write": "auth != null && newData.exists() && newData.child('uid').val() === auth.uid",
+              ".validate": "newData.hasChildren(['n', 'uid', 'name', 'text', 'admin', 'at']) && $slot === 's' + (newData.child('n').val() % 100) && newData.parent().parent().child('next').val() === newData.child('n').val() + 1 && newData.parent().parent().child('next').val() !== root.child('rooms/MAIN/chat/next').val()",
+              "n": { ".validate": "newData.isNumber() && newData.val() >= 0" },
+              "uid": { ".validate": "newData.val() === auth.uid" },
+              "name": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 10" },
+              "text": { ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 100" },
+              "admin": { ".validate": "newData.val() === false || (newData.val() === true && (auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()))" },
+              "at": { ".validate": "newData.val() === now" },
+              "$other": { ".validate": false }
+            }
+          },
+          "$other": { ".validate": false }
         },
         "online": {
           "$uid": {

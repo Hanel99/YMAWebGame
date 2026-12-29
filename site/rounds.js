@@ -1,6 +1,7 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
 // show = { rounds: { id: { no, provider, prize, winner } }, currentId, game, speed }
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
+// game.speech: 당첨자의 한마디. 발표한 동안만 있고, 다음으로 넘어가면 game과 함께 사라진다.
 //
 // 바꾸는 함수는 show를 직접 고치고, 할 수 없으면 이유(문자열)를 돌려준다.
 const nameKey = name => name.normalize('NFKC').trim().toLowerCase();

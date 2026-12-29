@@ -77,3 +77,5 @@ boot(async () => {
 WinnerTabs.start();
 Stage.start();
 EntryPopup.start();
+Chat.start();
+Speech.start();
