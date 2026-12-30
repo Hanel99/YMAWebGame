@@ -4,13 +4,26 @@ const CandyLadder = {
   GATHER_MS: 900, RUN_MS: 6500, END_MS: 1300, FINAL_MS: 8000, OPEN_MS: 3600,
   HIDE_AT: 0.5,     // 결승에서 구름이 가리기 시작하는 높이
   ROWS: 10,
+  SHAPE: 0.92,      // 사다리 한 벌의 가로/세로 비율. 화면이 넓어도 납작해지지 않고 PC와 모바일에서 같은 모양이다
 
-  // rungs[줄] = 가로대가 이어 주는 왼쪽 기둥들
+  // rungs[줄] = 가로대가 이어 주는 왼쪽 기둥들. 같은 기둥 사이에 잇달아 놓지 않아 촘촘하게 뭉치지 않는다
   build(seats, random) {
-    const n = seats.length, rungs = Array.from({ length: this.ROWS }, () => { const row = []; for (let c = 0; c < n - 1; c++) if (row.at(-1) !== c - 1 && random() < (n === 2 ? 0.6 : 0.42)) row.push(c); return row; });
+    const n = seats.length, rungs = [];
+    for (let r = 0; r < this.ROWS; r++) { const row = []; for (let c = 0; c < n - 1; c++) if (row.at(-1) !== c - 1 && !rungs[r - 1]?.includes(c) && random() < 0.58) row.push(c); rungs.push(row); }
     const ends = seats.map((_, i) => rungs.reduce((c, row) => row.includes(c) ? c + 1 : row.includes(c - 1) ? c - 1 : c, i));
     const target = Math.floor(random() * n);
     return { seats, rungs, target, winner: seats[ends.indexOf(target)] };
+  },
+
+  // 조마다 그릴 칸. 비율(SHAPE)을 지키면서 가장 크게 그릴 수 있는 줄 수를 고른다. (x, y)는 칸의 가운데
+  tile(i, n, w, h) {
+    let best = null;
+    for (let cols = 1; cols <= n; cols++) {
+      const rows = Math.ceil(n / cols), tall = Math.min(h / rows, w / cols / this.SHAPE);
+      if (!best || tall > best.h * 1.01) best = { cols, rows, h: tall };
+    }
+    const { cols, rows } = best, row = Math.floor(i / cols), inRow = row === rows - 1 ? n - row * cols : cols, stepW = Math.min(w / cols, best.h * this.SHAPE * 1.12), tileH = Math.min(h / rows, best.h * 1.2);
+    return { x: w / 2 + (i % cols - (inRow - 1) / 2) * stepW, y: h / 2 + (row - (rows - 1) / 2) * tileH, w: best.h * this.SHAPE, h: tileH };
   },
 
   // p(0~1)만큼 내려온 자리와, 거기까지 지나온 꺾인 점들. x는 기둥 번호, y는 0~1
@@ -52,8 +65,9 @@ GAMES.ladder = Xmas.game({
     const round = plan.rounds.findLast(({ at }) => t >= at), { ladders, isFinal } = round, inRound = t - round.at - GATHER_MS, n = ladders.length, topY = h * 0.1;
     const openMs = plan.finishMs + (count > 1 ? 0 : -CandyLadder.OPEN_MS), open = isFinal ? GameKit.clamp((t - openMs) / (CandyLadder.OPEN_MS - 700)) : 0;
     const p = isFinal ? GameKit.clamp(inRound / round.runMs) * HIDE_AT * 1.36 + GameKit.smooth(open) * (1 - HIDE_AT * 1.36) : GameKit.clamp(inRound / round.runMs), isEnd = p >= 1;
+    if (n === 1 && w > h * 1.3) for (const [x, y] of [[0.06, 0.96], [0.14, 0.99], [0.94, 0.96], [0.86, 0.99]]) Xmas.tree(ctx, w * x, h * y, h * 0.17);
     ladders.forEach((ladder, g) => {
-      const tile = GameKit.grid(g, n, w * 0.98, h - topY, 1), k = ladder.seats.length, boxW = Math.min(tile.w * 0.94, tile.h * 1.6), left = w * 0.01 + tile.x - boxW / 2, gap = boxW / k, line = Math.max(2, Math.min(gap * 0.13, h * 0.013));
+      const tile = CandyLadder.tile(g, n, w * 0.98, h - topY), k = ladder.seats.length, boxW = tile.w * 0.94, left = w * 0.01 + tile.x - boxW / 2, gap = boxW / k, line = Math.max(2, Math.min(gap * 0.13, h * 0.013));
       const size = Math.min(gap * 0.95, tile.h * 0.17), label = Math.max(8, Math.min(18, gap * 0.23)), y0 = topY + tile.y - tile.h * 0.5 + size + label * 2.6, y1 = topY + tile.y + tile.h * 0.5 - Math.min(gap, tile.h * 0.15), X = c => left + gap * (c + 0.5), Y = v => GameKit.mix(y0, y1, v);
       if (n > 1) GameTools.box(ctx, left - 2, topY + tile.y - tile.h * 0.49, boxW + 4, tile.h * 0.97, 8, '#ffffff14');
       const candy = (xa, ya, xb, yb) => {

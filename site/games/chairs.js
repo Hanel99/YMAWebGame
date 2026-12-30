@@ -1,13 +1,32 @@
-// 선물 의자 뺏기. 캐럴이 나오는 동안 선물 상자 둘레를 돈다. 멈추면 상자에 앉고, 앉지 못하면 탈락이다.
+// 선물 의자 뺏기. 캐럴이 나오는 동안 선물 상자 둘레를 돈다. 멈추면 상자마다 가장 가까운 사람이 앉고, 앉지 못하면 탈락이다.
 const GiftChairs = {
   GATHER_MS: 500, DASH_MS: 520, SHOW_MS: 1050,
 
-  // 상자가 놓인 자리
+  // 상자의 자리(1이 한 바퀴). 마지막 하나는 아래쪽 앞에 둔다
+  turnOf: (j, k) => k === 1 ? 0.75 : (j + 0.5) / k,
+
+  // 사람이 도는 길. 너무 납작하면 눈에 보이는 거리와 도는 순서가 어긋나므로, 넓은 화면에서도 적당히 둥글게 한다
+  path(w, h) { const b = h * 0.31; return { a: Math.min(w * 0.41, b * 1.75), b }; },
+  ring(w, h, turn, n) {
+    const { a, b } = this.path(w, h), angle = Math.PI + turn * Math.PI * 2, size = Math.min(h * 0.17, w * 0.17, Math.sqrt((a * a + b * b) / 2) * 2 * Math.PI / Math.max(1, n) * 1.35);
+    return { x: w / 2 + Math.cos(angle) * a, y: h * 0.6 + Math.sin(angle) * b, size };
+  },
+  // 상자는 길에서 안쪽으로 똑같은 거리만큼 떨어져 있다. 그래서 상자에서 가장 가까운 곳은 바로 바깥쪽 길이다. y는 바닥
   chair(w, h, j, k, ringSize) {
-    const size = Math.min(ringSize * 0.62, h * 0.12);
-    if (k === 1) return { x: w / 2, y: h * 0.58, size: Math.min(w, h) * 0.12 };
-    const a = Math.PI + (j + 0.5) / k * Math.PI * 2, far = k > 14 && j % 2 ? 0.34 : 0.58;
-    return { x: w / 2 + Math.cos(a) * w * 0.41 * far, y: h * 0.56 + Math.sin(a) * h * 0.33 * far, size };
+    const { a, b } = this.path(w, h), angle = Math.PI + this.turnOf(j, k) * Math.PI * 2, nx = Math.cos(angle) * b, ny = Math.sin(angle) * a, d = Math.hypot(nx, ny), gap = Math.min(ringSize * 0.68, b * b / a * 0.85);
+    return { x: w / 2 + Math.cos(angle) * a - nx / d * gap, y: h * 0.6 + Math.sin(angle) * b - ny / d * gap, size: ringSize * (k === 1 ? 0.62 : 0.5) };
+  },
+
+  // n명이 turn에서 멈췄을 때 상자마다 가장 가까운 사람. 상자가 사람보다 적어 겹치지 않는다.
+  // margin: 두 번째로 가까운 사람과의 차이가 가장 작은 상자의 여유(0~0.5). 0이면 똑같이 가깝다
+  settle(turn, n, k) {
+    let margin = 0.5;
+    const near = Array.from({ length: k }, (_, j) => {
+      const at = (this.turnOf(j, k) - turn) * n, i = Math.round(at);
+      margin = Math.min(margin, 0.5 - Math.abs(at - i));
+      return ((i % n) + n) % n;
+    });
+    return { near, margin };
   }
 };
 
@@ -17,11 +36,16 @@ GAMES.chairs = Xmas.game({
     const rounds = [];
     let seats = Array.from({ length: count }, (_, i) => i), at = 0, turn0 = 0;
     while (seats.length > 1) {
-      const n = seats.length, k = n <= 4 ? n - 1 : Math.max(3, Math.round(n * 0.55)), walkMs = (n === 2 ? 4000 : 1700) + random() * 1200, turns = walkMs * (n === 2 ? 0.00036 : 0.00017);
-      const out = GameKit.shuffle([...seats], random).slice(0, n - k), stay = seats.filter(seat => !out.includes(seat)), turn = turn0 + turns, shift = Math.round(turn * k);
-      rounds.push({ at, seats, stay, out, turn0, turns, walkMs, shift, k });
-      at += GiftChairs.GATHER_MS + walkMs + GiftChairs.DASH_MS + GiftChairs.SHOW_MS;
-      turn0 = (shift + 0.5) / k;
+      const n = seats.length, k = n <= 4 ? n - 1 : Math.max(3, Math.round(n * 0.55));
+      // 누가 더 가까운지 눈에 보이는 곳에서 멈춘다. 마지막 둘은 너무 뻔하지 않게 한다.
+      const wanted = n === 2 ? 0.14 + random() * 0.16 : 0.5, stop = Xmas.best(16, () => {
+        const walkMs = (n === 2 ? 4000 : 1700) + random() * 1200, turns = walkMs * (n === 2 ? 0.00036 : 0.00017), { near, margin } = GiftChairs.settle(turn0 + turns, n, k);
+        return { walkMs, turns, near, penalty: Math.abs(wanted - margin) };
+      });
+      const stay = stop.near.map(i => seats[i]);   // stay[j] = 상자 j에 앉는 사람
+      rounds.push({ at, seats, stay, turn0, turns: stop.turns, walkMs: stop.walkMs, k });
+      at += GiftChairs.GATHER_MS + stop.walkMs + GiftChairs.DASH_MS + GiftChairs.SHOW_MS;
+      turn0 = GiftChairs.turnOf(0, k);   // 앉은 상자 바로 바깥에서 다시 돌기 시작한다
       seats = stay;
     }
     return { rounds, winner: seats[0], finishMs: count < 2 ? 1500 : at - 500 };
@@ -41,30 +65,39 @@ GAMES.chairs = Xmas.game({
     for (const x of [0.07, 0.93]) Xmas.tree(ctx, w * x, h * 0.24, h * 0.2);
     if (!round) { const size = h * 0.2; s.person(0, w / 2, h * 0.6, size, { pose: s.isDone ? 'cheer' : 'ready' }); Xmas.gift(ctx, w / 2 + size * 0.6, h * 0.57, size * 0.4); s.tag(0, w / 2, h * 0.64, 18, true); return; }
     const inRound = t - round.at, n = round.seats.length, walk = GameKit.clamp((inRound - GATHER_MS) / round.walkMs), stopMs = inRound - GATHER_MS - round.walkMs, isStop = stopMs >= 0, dash = GameKit.smooth(stopMs / DASH_MS), prev = plan.rounds[k - 1];
-    const spot = seat => Xmas.ring(w, h, round.turn0 + round.seats.indexOf(seat) / n + round.turns * walk, n), sized = Xmas.ring(w, h, 0, n).size, list = [];
-    for (let j = 0; j < round.k; j++) { const c = GiftChairs.chair(w, h, j, round.k, sized); list.push({ y: c.y, draw: () => Xmas.gift(ctx, c.x, c.y, c.size, Xmas.GIFTS[j % 5]) }); }
+    const sized = GiftChairs.ring(w, h, 0, n).size, chairs = Array.from({ length: round.k }, (_, j) => GiftChairs.chair(w, h, j, round.k, sized)), sitOn = c => ({ x: c.x, y: c.y - c.size * 0.62 });
+    const list = chairs.map((c, j) => ({ y: c.y, draw: () => Xmas.gift(ctx, c.x, c.y - c.size * 0.5, c.size, Xmas.GIFTS[j % 5]) }));
     const names = [];
     for (const [i, seat] of round.seats.entries()) {
-      const ring = spot(seat), isStay = round.stay.includes(seat);
-      let at = ring, isLeft = Math.sin(Math.PI + (round.turn0 + i / n + round.turns * walk) * Math.PI * 2) > 0, isRunning = t > 0 && !isStop, alpha = 1;
+      const turn = round.turn0 + i / n + round.turns * walk, ring = GiftChairs.ring(w, h, turn, n), sit = round.stay.indexOf(seat), isStay = sit >= 0;
+      let at = ring, isLeft = Math.sin(Math.PI + turn * Math.PI * 2) > 0, isRunning = t > 0 && !isStop, alpha = 1, depth = 0;
       if (prev && inRound < GATHER_MS) {
-        const q = prev.stay.indexOf(seat), c = GiftChairs.chair(w, h, (q + prev.shift) % prev.k, prev.k, Xmas.ring(w, h, 0, prev.seats.length).size);
-        at = s.blend({ x: c.x, y: c.y - c.size * 0.2, size: Xmas.ring(w, h, 0, prev.seats.length).size }, ring, GameKit.smooth(inRound / GATHER_MS));
-      } else if (!prev && s.move < 1) at = s.blend(Xmas.ring(w, h, s.personOf(seat) / count, count), ring, s.move);
+        const size = GiftChairs.ring(w, h, 0, prev.seats.length).size;
+        at = s.blend({ ...sitOn(GiftChairs.chair(w, h, i, prev.k, size)), size }, ring, GameKit.smooth(inRound / GATHER_MS));
+      } else if (!prev && s.move < 1) at = s.blend(GiftChairs.ring(w, h, s.personOf(seat) / count, count), ring, s.move);
       if (isStop) {
-        const c = GiftChairs.chair(w, h, (round.stay.indexOf(seat) + round.shift) % round.k, round.k, sized);
-        if (isStay) { at = s.blend(ring, { x: c.x, y: c.y - c.size * 0.2, size: ring.size }, dash); isLeft = c.x < ring.x; }
-        else { at = s.blend(ring, { x: GameKit.mix(ring.x, w / 2, 0.25), y: GameKit.mix(ring.y, h * 0.6, 0.25), size: ring.size }, dash); alpha = GameKit.clamp(1 - (stopMs - DASH_MS - 450) / 500); }
+        if (isStay) {
+          const c = chairs[sit], go = GameKit.smooth(stopMs / DASH_MS * 1.25);
+          at = s.blend(ring, { ...sitOn(c), size: ring.size }, go);
+          isLeft = c.x < ring.x;
+          depth = (c.y - at.y) * go + 1;   // 상자 위에 올라앉는다
+        } else {
+          // 가장 가까운 상자로 달려가지만 이미 임자가 있어 그 앞에서 멈춘다.
+          const c = chairs.reduce((a, b) => Math.hypot(b.x - ring.x, b.y - ring.y) < Math.hypot(a.x - ring.x, a.y - ring.y) ? b : a), d = Math.hypot(c.x - ring.x, c.y - ring.y), part = Math.max(0.12, 1 - ring.size * 1.15 / d);
+          at = s.blend(ring, { x: GameKit.mix(ring.x, c.x, part), y: GameKit.mix(ring.y, c.y, part), size: ring.size }, dash);
+          isLeft = c.x < ring.x;
+          alpha = GameKit.clamp(1 - (stopMs - DASH_MS - 450) / 500);
+        }
         isRunning = dash < 1;
       }
       const isOut = isStop && !isStay && dash >= 1;
-      list.push({ y: at.y + 0.5, draw: () => s.person(seat, at.x, at.y, at.size, { pose: isRunning ? 'run' : isStop && isStay ? 'cheer' : 'ready', stride: shown / 75 + i, isLeft, alpha, color: isOut ? '#6a6f78' : undefined }) });
-      names.push({ seat, at, alpha, isOut });
+      list.push({ y: at.y + depth, draw: () => s.person(seat, at.x, at.y, at.size, { pose: isRunning ? 'run' : isStop && isStay ? 'cheer' : 'ready', stride: shown / 75 + i, isLeft, alpha, color: isOut ? '#6a6f78' : undefined }) });
+      names.push({ seat, at, alpha, isOut, down: isStop && isStay ? chairs[sit].size * 0.62 * dash : 0 });
     }
     for (const one of list.sort((a, b) => a.y - b.y)) one.draw();
-    for (const { seat, at, alpha, isOut } of names) {
+    for (const { seat, at, alpha, isOut, down } of names) {
       ctx.globalAlpha = alpha;
-      s.tag(seat, at.x, at.y + Xmas.label(at.size) * 0.8, Xmas.label(at.size), n <= 10);
+      s.tag(seat, at.x, at.y + down + Xmas.label(at.size) * 0.8, Xmas.label(at.size), n <= 10);
       if (isOut) GameTools.tag(ctx, '앗!', at.x, at.y - at.size * 1.2, Math.max(12, at.size * 0.28), w, true);
       ctx.globalAlpha = 1;
     }
