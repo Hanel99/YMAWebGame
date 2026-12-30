@@ -4,7 +4,7 @@ const TugWar = {
 
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), rounds = [];
-    let left = Array.from({ length: count }, (_, i) => i), at = 0;
+    let left = Array.from({ length: count }, (_, i) => i), at = -TugWar.GATHER_MS - TugWar.READY_MS;   // 첫 판은 출발 신호와 함께 바로 당긴다
     while (left.length > 1) {
       GameKit.shuffle(left, random);
       // 홀수면 한 명이 더 많은 편이 생긴다. 어느 쪽이 많을지는 그때그때 다르다.
@@ -21,13 +21,13 @@ const TugWar = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
     const COLORS = ['#e8605a', '#4f8fe0'];
     const all = Array.from({ length: count }, (_, i) => i);
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
+        const t = Math.max(0, elapsed - START_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
         const k = rounds.length ? Math.max(0, rounds.findLastIndex(({ start }) => t >= start)) : -1, round = rounds[k];
         const inRound = round ? t - round.start : 0, pullStart = this.GATHER_MS + this.READY_MS;
         const pull = round ? clamp((inRound - pullStart) / round.pullMs) : 0, fall = round ? clamp((inRound - pullStart - round.pullMs) / this.FALL_MS) : 0;
@@ -57,7 +57,7 @@ const TugWar = {
 
           // 줄과 가운데 깃발
           if (round && inRound > this.GATHER_MS * 0.6 && fall < 1) {
-            ctx.globalAlpha = clamp((inRound - this.GATHER_MS * 0.6) / 300) * (1 - fall);
+            ctx.globalAlpha = clamp((k ? inRound - this.GATHER_MS * 0.6 : elapsed - INTRO_MS + 200) / 300) * (1 - fall);
             const rows = rowsOf(round), rowH = (bottom - top) / rows, tremble = isPulling ? Math.sin(shownMs / 25) * 1.5 : 0;
             for (let row = 0; row < rows; row++) {
               const mates = [0, 1].map(side => round.teams[side].filter((_, i) => i % rows === row).map(seat => placeIn(round, seat)));
@@ -88,7 +88,7 @@ const TugWar = {
             if (k === 0) {
               // 첫 판: 참가자 순서로 서 있다가 편을 나눠 선다.
               from = waitAt(personAt[seat]);
-              near = smooth((elapsed - 200) / (INTRO_MS + this.GATHER_MS - 500));
+              near = smooth((elapsed - 100) / (INTRO_MS - 200));
             } else {
               from = placeIn(rounds[k - 1], seat);
               near = smooth(inRound / (this.GATHER_MS - 200));
@@ -132,7 +132,7 @@ const TugWar = {
           ctx.globalAlpha = 1;
 
           // 위: 두 편의 인원과 지금 어느 쪽이 우세한지
-          if (round && t > 0) {
+          if (round && elapsed > INTRO_MS) {
             const barW = Math.min(w * 0.8, 520), x = (w - barW) / 2, y = h * 0.045, barH = Math.max(18, h * 0.045);
             GameTools.box(ctx, x, y, barW, barH, barH / 2, COLORS[1]);
             const ratio = clamp(0.5 - shift * 0.42);
@@ -142,9 +142,10 @@ const TugWar = {
             const isLast = round.teams[0].length + round.teams[1].length === 2, big = Math.min(w, h) * 0.13;
             const title = isLast ? '결승전!' : `${k + 1}번째 판`;
             GameKit.pop(ctx, w, h * 0.21, title, big * 0.75, inRound, this.GATHER_MS);
-            GameKit.pop(ctx, w, h * 0.21, '당겨!', big, inRound - pullStart, 900);
+            if (k > 0) GameKit.pop(ctx, w, h * 0.21, 'Start!', big, inRound - pullStart, 900);
             if (fall > 0 && !isLast) GameKit.pop(ctx, w, h * 0.21, `${round.win ? '오른쪽' : '왼쪽'} 승리!`, big * 0.85, fall * this.FALL_MS);
           }
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
@@ -158,6 +159,6 @@ GAMES.tug = {
   title: '줄다리기',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + TugWar.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  durationMs: (count, seed) => GameKit.START_MS + TugWar.plan(count, seed).finishMs + GameKit.OUTRO_MS,
   create: game => TugWar.create(game)
 };

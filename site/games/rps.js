@@ -1,11 +1,14 @@
-// 가위바위보 토너먼트. 둘씩 겨뤄 이긴 사람만 올라간다. 홀수면 한 명은 부전승이고, 결승은 두 번 먼저 이겨야 한다.
+// 가위바위보 토너먼트. 둘씩 겨뤄 이긴 사람만 올라간다. 홀수면 한 명은 부전승이다.
+// 결승은 두 번 먼저 이겨야 한다. 2 대 0이면 바로 끝나고, 1 대 1이면 멈춰 기다리다가 공개할 때 마지막 승부를 낸다.
 const RpsCup = {
   HANDS: ['✌️', '✊', '✋'],   // 다음 것이 앞의 것을 이긴다
   MOVE_MS: 900, SHAKE_MS: 850, SHOW_MS: 750, END_MS: 800,
+  CHEER_MS: 900,     // 마지막 승부가 난 뒤 당첨자가 가운데로 나오기까지의 시간
 
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), rounds = [];
-    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 0;
+    let isHeld = false;   // 1 대 1이 되어 마지막 승부를 남겨 두고 기다리는 판인지
+    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - RpsCup.MOVE_MS;   // 첫 판은 출발 신호 전에 이미 자리를 잡았다
     // 한 번 낸 결과. win: 이긴 쪽(0, 1), 비기면 -1. hands: 두 사람이 낸 것
     const throwOf = win => {
       const hand = Math.floor(random() * 3), beats = (hand + 1) % 3;
@@ -13,13 +16,16 @@ const RpsCup = {
     };
     while (left.length > 1) {
       const isFinal = left.length === 2, matches = [];
+      if (isFinal) isHeld = random() < 0.6;
       for (let i = 0; i < left.length; i += 2) {
         if (i + 1 === left.length) { matches.push({ seats: [left[i]], win: 0, throws: [] }); continue; }
         const win = random() < 0.5 ? 0 : 1, throws = [];
         if (isFinal) {
-          // 1 대 1까지 가면 더 재미있으므로 자주 그렇게 한다.
-          const order = random() < 0.75 ? (random() < 0.5 ? [win, 1 - win, win] : [1 - win, win, win]) : [win, win];
-          for (const side of order) { if (random() < 0.3) throws.push(throwOf(-1)); throws.push(throwOf(side)); }
+          for (const side of !isHeld ? [win, win] : random() < 0.5 ? [win, 1 - win] : [1 - win, win]) {
+            if (random() < 0.3) throws.push(throwOf(-1));
+            throws.push(throwOf(side));
+          }
+          if (isHeld) throws.push(throwOf(win));
         } else {
           if (random() < 0.3) throws.push(throwOf(-1));
           throws.push(throwOf(win));
@@ -28,23 +34,28 @@ const RpsCup = {
       }
       const turns = Math.max(...matches.map(({ throws }) => throws.length));
       rounds.push({ start: at, matches, isFinal, turns, size: left.length });
-      at += RpsCup.MOVE_MS + turns * (RpsCup.SHAKE_MS + RpsCup.SHOW_MS) + RpsCup.END_MS;
+      // 기다리는 판의 결승은 마지막 승부를 내기 직전까지만 센다.
+      at += RpsCup.MOVE_MS + (isFinal && isHeld ? turns - 1 : turns) * (RpsCup.SHAKE_MS + RpsCup.SHOW_MS) + (isFinal ? 0 : RpsCup.END_MS);
       left = GameKit.shuffle(matches.map(({ seats, win }) => seats[win]), random);
     }
-    return { rounds, winner: left[0], finishMs: rounds.length ? at : 1200 };
+    return { rounds, isHeld, winner: left[0], finishMs: rounds.length ? at : 1200 };
   }),
 
   create({ participants, winner, seed }) {
-    const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs, isHeld } = plan;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
     const order = rounds.length ? rounds[0].matches.flatMap(({ seats }) => seats) : [0];   // 첫 판에서 선 차례
     const TURN_MS = this.SHAKE_MS + this.SHOW_MS;
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
+        // 공개하기 전에는 마지막 승부 직전에 멈춰 있고, 공개하면 이어서 승부를 낸다.
+        const played = Math.max(0, elapsed - START_MS), wonMs = !isHeld ? played - finishMs : isRevealed ? Math.min(revealedMs - TURN_MS, this.CHEER_MS) : 0;
+        const outMs = isHeld ? Math.max(0, revealedMs - TURN_MS - this.CHEER_MS) : revealedMs;   // 당첨자가 가운데로 나오기 시작한 뒤 지난 시간
+        const t = (isHeld ? Math.min(finishMs, played) : played) + (isRevealed ? revealedMs : 0), isWaiting = isHeld && !isRevealed && t >= finishMs;
+        const shownMs = isWaiting ? performance.now() : elapsed + (isRevealed ? revealedMs : 0);   // 기다리는 동안에도 떨리게 한다
         const k = rounds.length ? Math.max(0, rounds.findLastIndex(({ start }) => t >= start)) : -1, round = rounds[k];
-        const inRound = round ? t - round.start : 0, playMs = inRound - this.MOVE_MS, isOut = GameKit.isOut(isRevealed, revealedMs);
+        const inRound = round ? t - round.start : 0, playMs = inRound - this.MOVE_MS, isOut = GameKit.isOut(isRevealed, outMs);
         const turn = round ? Math.min(round.turns - 1, Math.floor(playMs / TURN_MS)) : -1, turnMs = playMs - turn * TURN_MS;
         const titleH = Math.max(34, h * 0.1);
 
@@ -95,7 +106,7 @@ const RpsCup = {
             if (isGone(person)) continue;
             ctx.save();
             ctx.globalAlpha = 1;
-            ctx.translate(x, y - (isWon ? Math.abs(Math.sin(shownMs / 130 + seat)) * size * 0.1 : 0));
+            ctx.translate(x + (isWaiting ? Math.sin(shownMs / 26 + seat) * size * 0.012 : 0), y - (isWon ? Math.abs(Math.sin(shownMs / 130 + seat)) * size * 0.1 : 0));
             if (isMoving ? isLeft : side) ctx.scale(-1, 1);
             GameTools.person(ctx, 0, 0, size, isLost ? '#5f7389' : GameKit.color(person), seat + shownMs / 80, isMoving ? 'run' : isWon ? 'cheer' : 'ready', Math.max(1, size * 0.02));
             ctx.restore();
@@ -106,7 +117,7 @@ const RpsCup = {
             if (match && !isAlone && playMs >= 0) {
               const isPlaying = turn < match.throws.length && turnMs < this.SHAKE_MS, last = match.throws[Math.min(turn, match.throws.length - 1)];
               const handSize = Math.min(card.h * 0.26, card.w * 0.17) * (isPlaying ? 1 : 1 + 0.35 * (1 - clamp((turnMs - this.SHAKE_MS) / 200)) * (turn < match.throws.length ? 1 : 0));
-              const bob = isPlaying ? Math.abs(Math.sin(turnMs / this.SHAKE_MS * Math.PI * 3)) * card.h * 0.07 : 0;
+              const bob = isWaiting ? Math.abs(Math.sin(shownMs / 260)) * card.h * 0.03 : isPlaying ? Math.abs(Math.sin(turnMs / this.SHAKE_MS * Math.PI * 3)) * card.h * 0.07 : 0;
               ctx.save();
               ctx.translate(card.x + (side ? 1 : -1) * card.w * 0.1, card.y - card.h * 0.33 - bob);
               GameTools.text(ctx, this.HANDS[isPlaying ? 1 : last.hands[side]], 0, 0, handSize, '#fff');
@@ -124,11 +135,12 @@ const RpsCup = {
             const isShaking = playMs >= 0 && turn < round.turns && turnMs < this.SHAKE_MS;
             const name = round.isFinal ? '결승전' : round.size <= 4 ? '준결승' : `${round.size}명 대결`;
             const chant = isShaking ? ['가위', '바위', '보!'].slice(0, 1 + Math.floor(turnMs / this.SHAKE_MS * 3)).join(' ') : '';
-            GameTools.tag(ctx, chant || name, w / 2, titleH / 2 + 2, Math.min(titleH * 0.62, w * 0.09), w, true);
+            GameTools.tag(ctx, isWaiting ? '마지막 승부!' : chant || name, w / 2, titleH / 2 + 2, Math.min(titleH * 0.62, w * 0.09), w, true);
           }
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
-          return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
+          return GameKit.finale(ctx, w, h, { ms: wonMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
         });
       }
     };
@@ -137,8 +149,8 @@ const RpsCup = {
 
 GAMES.rps = {
   title: '가위바위보',
-  autoReveal: true,
-  revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + RpsCup.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  autoReveal: (count, seed) => !RpsCup.plan(count, seed).isHeld,
+  revealMs: (count, seed) => RpsCup.plan(count, seed).isHeld ? RpsCup.SHAKE_MS + RpsCup.SHOW_MS + RpsCup.CHEER_MS + 1500 : GameKit.REVEAL_MS,
+  durationMs: (count, seed) => GameKit.START_MS + RpsCup.plan(count, seed).finishMs + (RpsCup.plan(count, seed).isHeld ? 0 : GameKit.OUTRO_MS),
   create: game => RpsCup.create(game)
 };

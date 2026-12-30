@@ -68,11 +68,11 @@ const FishingCup = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { catches, bySeat } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0), isOver = t >= this.RUN_MS;
+        const t = Math.max(0, elapsed - START_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0), isOver = t >= this.RUN_MS;
         const move = smooth(elapsed / (INTRO_MS - 200)), isOut = GameKit.isOut(isRevealed, revealedMs);
         const bestOf = seat => bySeat[seat].reduce((best, fish) => fish.at <= t && fish.size > best ? fish.size : best, 0);
         const ranking = bySeat.map((_, seat) => ({ seat, best: bestOf(seat) })).filter(({ best }) => best > 0).sort((a, b) => b.best - a.best || a.seat - b.seat);
@@ -165,7 +165,7 @@ const FishingCup = {
             const [, kind] = this.KINDS.find(([limit]) => news.size / 10 < limit);
             GameKit.pop(ctx, areaW, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} 1등!`, Math.min(w, h) * 0.065, t - news.at, 1700);
           }
-          if (elapsed > 0) GameKit.pop(ctx, areaW, h * 0.45, '낚시 시작!', Math.min(w, h) * 0.13, elapsed - INTRO_MS, 900);
+          GameTools.countdown(ctx, 0, 0, areaW, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: t - this.RUN_MS, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y + at.size * 0.24, size: at.size * 0.72 },
@@ -180,6 +180,6 @@ GAMES.fishing = {
   title: '낚시 대회',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: () => GameKit.INTRO_MS + FishingCup.RUN_MS + GameKit.OUTRO_MS,
+  durationMs: () => GameKit.START_MS + FishingCup.RUN_MS + GameKit.OUTRO_MS,
   create: game => FishingCup.create(game)
 };

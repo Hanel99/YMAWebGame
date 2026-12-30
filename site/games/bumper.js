@@ -124,7 +124,7 @@ const BumperCars = {
   },
 
   create({ participants, winner, seed }) {
-    const count = participants.length, plan = this.plan(count, seed), STEP_MS = this.STEP * 1000, { INTRO_MS } = GameKit;
+    const count = participants.length, plan = this.plan(count, seed), STEP_MS = this.STEP * 1000, { INTRO_MS, START_MS } = GameKit;
     const sim = this.createSim(count, plan.simSeed), finish = plan.steps * STEP_MS, finishMs = this.finishMs(count, seed);
     const personAt = GameKit.seat(count, seed, winner, plan.winner), waiting = sim.cars.map(({ x, y }) => ({ x, y }));
     const { clamp, mix } = GameKit;
@@ -132,7 +132,7 @@ const BumperCars = {
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const runMs = elapsed - INTRO_MS, simMs = GameKit.slowTime(runMs + (isRevealed ? revealedMs : 0), finish);
+        const runMs = elapsed - START_MS, simMs = GameKit.slowTime(runMs + (isRevealed ? revealedMs : 0), finish);
         const target = Math.ceil(simMs / STEP_MS - 1e-6);
         while (steps < target && steps < plan.steps + 120) { sim.step(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS)), move = GameKit.smooth(elapsed / (INTRO_MS - 300));
@@ -192,7 +192,7 @@ const BumperCars = {
 
           GameKit.badge(ctx, `남은 차 ${sim.left}대`);
           GameKit.feed(ctx, w, h, sim.feed, sim.time, id => participants[personAt[id]].name, '미끄러짐');
-          if (elapsed > 0) GameKit.pop(ctx, w, h * 0.45, '출발!', Math.min(w, h) * 0.16, runMs, 800);
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner) || { x: w / 2, y: h / 2 };
           return GameKit.finale(ctx, w, h, { ms: runMs - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y + r, size: r * 2 } });
@@ -206,6 +206,6 @@ GAMES.bumper = {
   title: '범퍼카',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + BumperCars.finishMs(count, seed) + GameKit.OUTRO_MS,
+  durationMs: (count, seed) => GameKit.START_MS + BumperCars.finishMs(count, seed) + GameKit.OUTRO_MS,
   create: game => BumperCars.create(game)
 };

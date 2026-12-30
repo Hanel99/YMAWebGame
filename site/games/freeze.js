@@ -2,25 +2,23 @@
 // 마지막에 남은 몇 명 중 술래를 가장 먼저 건드린 한 명이 이긴다.
 const FreezeGame = {
   CHANT: [...'무궁화 꽃이 피었습니다'],
-  TURN_MS: 250, SCAN_MS: 1200, CAUGHT_MS: 1300, FINAL_MS: 3000,
+  TURN_MS: 200, SCAN_MS: 800, CAUGHT_MS: 900, FINAL_MS: 2500,
 
   // 라운드마다 누가 걸리고 어디까지 갔는지. 자리 번호로 정한다.
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), seats = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random);
     const rounds = [], finalists = count <= 3 ? count : 2 + Math.floor(random() * 2);
     let left = [...seats], at = 0;
-    while (left.length > finalists) {
-      const isLate = rounds.length >= 5, rate = isLate ? 1 : 0.25 + random() * 0.3;
-      const out = Math.max(1, Math.min(left.length - finalists, Math.round((left.length - finalists) * rate)));
-      const chantMs = 1500 + random() * 1700, caught = left.slice(0, out);
+    // 인원과 상관없이 15~20초쯤 걸리도록, 술래는 서너 번만 돌아본다. 적은 인원이면 아무도 걸리지 않는 판도 있다.
+    const total = count >= 6 && random() < 0.5 ? 4 : 3;
+    while (rounds.length < total) {
+      const excess = left.length - finalists, isLast = rounds.length === total - 1;
+      // 남은 판에 나눠 떨어뜨리되 앞에서 조금 더 많이 떨어뜨린다.
+      const out = isLast ? excess : Math.min(excess, Math.round(excess * (0.9 + random() * 0.5) / (total - rounds.length)));
+      const chantMs = (total === 4 ? 700 : 1100) + random() * 800, caught = left.slice(0, out);
       rounds.push({ start: at, chantMs, caught, bend: 0.6 + random() * 1.1, scanFrom: random() < 0.5 ? -1 : 1 });
       left = GameKit.shuffle(left.slice(out), random);
       at += chantMs + FreezeGame.TURN_MS + FreezeGame.SCAN_MS + FreezeGame.CAUGHT_MS;
-    }
-    // 두세 명이면 아무도 걸리지 않는 판을 한 번 넣는다.
-    if (!rounds.length && count > 1) {
-      rounds.push({ start: 0, chantMs: 2400, caught: [], bend: 1, scanFrom: 1 });
-      at = 2400 + FreezeGame.TURN_MS + FreezeGame.SCAN_MS + FreezeGame.CAUGHT_MS;
     }
     const winner = left[Math.floor(random() * left.length)], rows = Math.ceil(count / 11);
     // steps[k][자리]: k번째 라운드가 끝났을 때 나아간 정도(0~1)
@@ -50,13 +48,13 @@ const FreezeGame = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, people, steps, finalAt, finishMs, finalists } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
     const seats = people.map((_, seat) => seat);
     const caughtAt = seats.map(seat => rounds.findIndex(({ caught }) => caught.includes(seat)));
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
+        const t = Math.max(0, elapsed - START_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
         const isFinal = t >= finalAt, k = isFinal ? rounds.length : rounds.findIndex(({ start }, i) => t >= start && (i === rounds.length - 1 || t < rounds[i + 1].start));
         const round = rounds[k], inRound = isFinal ? t - finalAt : t - round.start, chantMs = isFinal ? this.FINAL_MS : round.chantMs;
         const p = clamp(inRound / chantMs), bend = isFinal ? 1.25 : round.bend, isLooking = !isFinal && inRound > chantMs;
@@ -97,7 +95,7 @@ const FreezeGame = {
           };
           const spots = seats.filter(seat => caughtAt[seat] < 0 || caughtAt[seat] >= k).map(seat => {
             const person = personAt[seat], to = place(seat), from = elapsed < INTRO_MS ? place(person) : to;
-            const out = !isFinal && caughtAt[seat] === k ? clamp((caughtMs - 150 - round.caught.indexOf(seat) / round.caught.length * 450) / 600) : 0;
+            const out = !isFinal && caughtAt[seat] === k ? clamp((caughtMs - 100 - round.caught.indexOf(seat) / round.caught.length * 350) / 500) : 0;
             return { seat, person, x: mix(from.x, to.x, move), y: mix(from.y, to.y, move), size: to.size, out, isLeft: to.x < from.x };
           }).sort((a, b) => a.y - b.y);
           const isGone = person => isOut && person === winner;
@@ -126,13 +124,14 @@ const FreezeGame = {
           const left = spots.filter(({ out }) => out < 0.3).length;
           GameKit.badge(ctx, `남은 사람 ${left}명`);
           const big = Math.min(w * 0.065, h * 0.075, 44), textY = h * (0.1 + 0.68 * k / (rounds.length + 0.4) > 0.3 ? 0.9 : 0.42);
-          if (elapsed > INTRO_MS && t < finishMs) {
+          if (t > 0 && t < finishMs) {
             if (isLooking) GameKit.pop(ctx, w, textY, caughtMs > 0 ? round.caught.length ? `${round.caught.length}명 탈락!` : '모두 통과!' : '멈춰!', big * 1.35, caughtMs > 0 ? caughtMs : inRound - chantMs);
             else {
               const text = this.CHANT.slice(0, Math.ceil(p ** bend * this.CHANT.length * (isFinal ? 0.92 : 1))).join('');
               if (text.trim()) GameTools.tag(ctx, text, w / 2, textY, big, w, true);
             }
           }
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
@@ -146,6 +145,6 @@ GAMES.freeze = {
   title: '무궁화 꽃',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + FreezeGame.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  durationMs: (count, seed) => GameKit.START_MS + FreezeGame.plan(count, seed).finishMs + GameKit.OUTRO_MS,
   create: game => FreezeGame.create(game)
 };

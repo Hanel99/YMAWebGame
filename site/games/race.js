@@ -2,11 +2,11 @@
 // 공개하면 가림막이 걷히고, 1등이 가운데로 나오며 좋아한다.
 GAMES.race = {
   title: '달리기',
-  durationMs: 9000,
+  durationMs: 17000,
   revealMs: 2200,
 
   create({ participants, winner, seed }) {
-    const RUN_MS = 8500;
+    const RUN_MS = 16500;
     // 가림막은 모두 멈췄을 때 몸 전체가 가려지는 위치여야 한다.
     const CURTAIN_FROM = 0.68;
     const random = GameTools.random(seed);
@@ -15,7 +15,7 @@ GAMES.race = {
       return {
         end: i === winner ? 1 : end,
         stride: random() * Math.PI * 2,
-        waves: [1, 2, 3].map(k => ({ k, size: 0.3 * random(), phase: random() * Math.PI * 2 }))
+        waves: [1, 2, 3, 5].map(k => ({ k, size: 0.24 * random(), phase: random() * Math.PI * 2 }))
       };
     });
     // 빨라졌다 느려졌다 하지만 뒤로 가지는 않으며, p가 0이면 0, 1이면 1이 된다.

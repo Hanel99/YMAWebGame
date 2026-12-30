@@ -135,14 +135,14 @@ const SnowFight = {
   },
 
   create({ participants, winner, seed }) {
-    const count = participants.length, plan = this.plan(count, seed), STEP_MS = this.STEP * 1000, { INTRO_MS, clamp, mix } = GameKit;
+    const count = participants.length, plan = this.plan(count, seed), STEP_MS = this.STEP * 1000, { INTRO_MS, START_MS, clamp, mix } = GameKit;
     const sim = this.createSim(count, plan.simSeed), finish = plan.steps * STEP_MS, finishMs = this.finishMs(count, seed);
     const personAt = GameKit.seat(count, seed, winner, plan.winner), waiting = sim.people.map(({ x, y }) => ({ x, y }));
     let steps = 0;
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const runMs = elapsed - INTRO_MS, shownMs = elapsed + (isRevealed ? revealedMs : 0), simMs = GameKit.slowTime(shownMs - INTRO_MS, finish);
+        const runMs = elapsed - START_MS, shownMs = elapsed + (isRevealed ? revealedMs : 0), simMs = GameKit.slowTime(shownMs - START_MS, finish);
         const target = Math.ceil(simMs / STEP_MS - 1e-6);
         while (steps < target && steps < plan.steps + 120) { sim.step(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS)), move = GameKit.smooth(elapsed / (INTRO_MS - 300));
@@ -216,7 +216,7 @@ const SnowFight = {
           GameKit.badge(ctx, `남은 사람 ${sim.left}명`);
           if (best) GameKit.badge(ctx, `${participants[personAt[best.id]].name} ${best.kills}명 처치`, 8, 40);
           GameKit.feed(ctx, w, h, sim.feed, sim.time, id => participants[personAt[id]].name, '눈보라');
-          if (elapsed > 0) GameKit.pop(ctx, w, h * 0.45, '눈싸움 시작!', Math.min(w, h) * 0.14, runMs, 900);
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: runMs - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size } });
@@ -230,6 +230,6 @@ GAMES.snow = {
   title: '눈싸움',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + SnowFight.finishMs(count, seed) + GameKit.OUTRO_MS,
+  durationMs: (count, seed) => GameKit.START_MS + SnowFight.finishMs(count, seed) + GameKit.OUTRO_MS,
   create: game => SnowFight.create(game)
 };

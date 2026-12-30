@@ -1,11 +1,15 @@
 // 폭탄 돌리기. 둘러선 사람들이 폭탄을 서로 던지고, 터질 때 들고 있던 사람이 탈락한다.
 // 인원이 많으면 폭탄도 여러 개라, 50명이어도 여덟 판쯤이면 한 명이 남는다.
+// 마지막 두 명의 판은 도중에 불이 꺼져 폭탄이 보이지 않는다. 그대로 기다리다가, 공개하면 터지고 살아남은 사람이 나온다.
 const BombPass = {
   GATHER_MS: 700, BOOM_MS: 1000,
+  DARK_AT: 0.5,        // 마지막 판에서 불이 꺼지는 때(0~1). 그 뒤로도 폭탄은 몇 번 더 오간다
+  FUSE_MS: 500,        // 공개한 뒤 터지기까지
+  SMOKE_MS: 1500,      // 터진 뒤 연기가 걷히고 당첨자가 나오기까지
 
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), rounds = [];
-    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 0;
+    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - BombPass.GATHER_MS;   // 첫 판은 출발 신호 전에 이미 모여 있다
     const first = [...left];
     while (left.length > 1) {
       const n = left.length, bombs = n <= 3 ? 1 : Math.max(1, Math.min(n - 2, Math.round(n * (0.3 + random() * 0.1))));
@@ -23,7 +27,7 @@ const BombPass = {
         return { holders, times };
       });
       rounds.push({ start: at, left, victims, paths, passMs });
-      at += BombPass.GATHER_MS + passMs + BombPass.BOOM_MS;
+      at += BombPass.GATHER_MS + passMs + (n === 2 ? 0 : BombPass.BOOM_MS);   // 마지막 판은 터지기 직전까지만 센다
       left = left.filter(seat => !victims.includes(seat));
     }
     return { rounds, first, winner: left[0], finishMs: rounds.length ? at : 1200 };
@@ -57,14 +61,17 @@ const BombPass = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
+        const isHeld = rounds.length > 0, played = Math.max(0, elapsed - START_MS), t = isHeld ? Math.min(finishMs, played) : played;
+        const isWaiting = isHeld && !isRevealed && t >= finishMs, shownMs = isWaiting ? performance.now() : elapsed + (isRevealed ? revealedMs : 0);
         const k = rounds.length ? Math.max(0, rounds.findLastIndex(({ start }) => t >= start)) : -1, round = rounds[k];
         const inRound = round ? t - round.start : 0, pass = round ? clamp((inRound - this.GATHER_MS) / round.passMs) : 0;
-        const boomMs = round ? inRound - this.GATHER_MS - round.passMs : -1, isOut = GameKit.isOut(isRevealed, revealedMs);
+        const isLast = round?.left.length === 2, outMs = isHeld ? Math.max(0, revealedMs - this.FUSE_MS - this.SMOKE_MS) : revealedMs;
+        const boomMs = !round ? -1 : isLast ? (isRevealed ? revealedMs - this.FUSE_MS : -1) : inRound - this.GATHER_MS - round.passMs, isOut = GameKit.isOut(isRevealed, outMs);
+        const dark = isLast && boomMs < 200 ? smooth((pass - this.DARK_AT) * round.passMs / 450) : 0;   // 불이 꺼진 정도
         const isBoom = boomMs >= 0;
 
         return GameKit.frame(ctx, w, h, '#3b2f4a', () => {
@@ -95,7 +102,7 @@ const BombPass = {
             const lift = Math.min(h * 0.16, Math.hypot(to.x - from.x, to.y - from.y) * 0.35);
             return { seat: holders[j], isHeld: fly >= 1, x: mix(from.x, to.x, fly), y: mix(from.y, to.y, fly) - Math.sin(fly * Math.PI) * lift, r: at.size * 0.16 };
           }) : [];
-          const held = new Set(bombs.filter(b => b.isHeld).map(b => b.seat)), isGone = person => isOut && person === winner;
+          const held = new Set(bombs.filter(b => b.isHeld && dark < 0.6).map(b => b.seat)), isGone = person => isOut && person === winner;
           const list = [...spots.values()].sort((a, b) => a.y - b.y);
           for (const { seat, person, x, y, size, out, isMoving, isLeft } of list) {
             if (isGone(person) || out >= 1) continue;
@@ -117,6 +124,21 @@ const BombPass = {
           ctx.globalAlpha = 1;
           for (const { x, y, r } of bombs) this.drawBomb(ctx, x, y, Math.max(6, r), pass ** 2, shownMs);
 
+          // 불이 꺼지면 두 사람의 그림자와 이름, 가운데서 타는 심지만 보인다.
+          if (dark > 0) {
+            ctx.globalAlpha = dark;
+            ctx.fillStyle = '#0d0a14';
+            ctx.fillRect(-10, -10, w + 20, h + 20);
+            for (const { seat, person, x, y, size } of list) {
+              GameTools.person(ctx, x + Math.sin(shownMs / 24 + seat) * size * 0.015, y, size, '#3a3050', 0, 'ready');
+              GameTools.tag(ctx, participants[person].name, x, y + 16, Math.max(9, Math.min(20, size * 0.24)), w, true);
+            }
+            const flicker = 0.75 + Math.sin(shownMs / 47) * 0.15 + Math.sin(shownMs / 19) * 0.1, spark = Math.min(w, h) * 0.12 * flicker * (isRevealed ? 1.5 : 1);
+            GameTools.light(ctx, w / 2, h * 0.5, spark, 0.12, 0.9 * dark);
+            GameKit.pop(ctx, w, h * 0.24, '폭탄은 누구에게?', Math.min(w, h) * 0.1, (pass - this.DARK_AT) * round.passMs - 300);
+            ctx.globalAlpha = 1;
+          }
+
           if (isBoom && boomMs < 700) {
             const p = boomMs / 700;
             for (const seat of round.victims) {
@@ -131,16 +153,33 @@ const BombPass = {
             }
           }
 
+          // 마지막 폭탄은 온 화면이 번쩍이고 연기로 덮였다가 걷힌다.
+          if (isLast && isBoom && boomMs < this.SMOKE_MS) {
+            const smoke = 1 - smooth((boomMs - 450) / 850), puffs = GameTools.random(seed);
+            ctx.globalAlpha = smoke;
+            ctx.fillStyle = '#8d8794';
+            ctx.fillRect(-10, -10, w + 20, h + 20);
+            for (let i = 0; i < 26; i++) {
+              ctx.globalAlpha = smoke * 0.5;
+              GameTools.ball(ctx, puffs() * w, puffs() * h - boomMs * 0.03, Math.min(w, h) * (0.1 + puffs() * 0.14), i % 2 ? '#a7a1ad' : '#736d7b');
+            }
+            ctx.globalAlpha = clamp(1 - boomMs / 400);
+            ctx.fillStyle = '#fff3c4';
+            ctx.fillRect(-10, -10, w + 20, h + 20);
+            ctx.globalAlpha = 1;
+          }
+
           GameKit.badge(ctx, `남은 사람 ${isBoom ? round.left.length - round.victims.length : now.length}명`);
           if (round && t > 0) {
-            const big = Math.min(w, h) * 0.12, isLast = round.left.length === 2;
+            const big = Math.min(w, h) * 0.12;
             if (bombs.length) GameKit.badge(ctx, `폭탄 ${bombs.length}개`, 8, 40);
             if (isLast) GameKit.pop(ctx, w, h * 0.13, '마지막 두 명!', big * 0.8, inRound, this.GATHER_MS + 900);
-            GameKit.pop(ctx, w, h * 0.5, '펑!', big * 1.7, boomMs, 700);
+            GameKit.pop(ctx, w, h * 0.5, '펑!', big * (isLast ? 2.4 : 1.7), boomMs, isLast ? 1000 : 700);
           }
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = list.find(({ person }) => person === winner);
-          return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
+          return GameKit.finale(ctx, w, h, { ms: isHeld ? Math.min(boomMs - 1000, 500) : t - finishMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
         });
       }
     };
@@ -149,8 +188,8 @@ const BombPass = {
 
 GAMES.bomb = {
   title: '폭탄 돌리기',
-  autoReveal: true,
-  revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + BombPass.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  autoReveal: count => count < 2,   // 혼자면 터질 폭탄이 없다
+  revealMs: count => count < 2 ? GameKit.REVEAL_MS : BombPass.FUSE_MS + BombPass.SMOKE_MS + 1300,
+  durationMs: (count, seed) => GameKit.START_MS + BombPass.plan(count, seed).finishMs + (count < 2 ? GameKit.OUTRO_MS : 0),
   create: game => BombPass.create(game)
 };

@@ -8,9 +8,7 @@ const InkBattle = {
   STEP_MS: 1000 / 30,
   LIMIT_MS: 45000,
   INTRO_MS: 1500,      // 각자 출발 자리로 가는 시간
-  COUNTDOWN: ['3', '2', '1', 'Start!'],   // 자리를 잡은 뒤 하나씩 보여 주고 나서 싸움을 시작한다
-  COUNT_MS: 500,       // 하나를 보여 주는 시간
-  get START_MS() { return this.INTRO_MS + this.COUNTDOWN.length * this.COUNT_MS; },
+  get START_MS() { return this.INTRO_MS + GameTools.COUNTDOWN_MS; },
   FINISH_MS: 1200,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
   REVEAL_MS: 1700,     // 공개한 뒤 띠가 걷히고 우승자가 크게 나올 때까지의 시간
   // 랭크 에어리어에서 이기는 데 필요한 점령 시간. [이 인원까지, 초]
@@ -442,15 +440,7 @@ const InkBattle = {
         }
         ctx.globalAlpha = 1;
 
-        // 출발 신호. 글자마다 크게 나타났다가 제 크기로 줄어들며 자리를 잡는다.
-        if (elapsed >= INTRO_MS && elapsed < START_MS) {
-          const at = (elapsed - INTRO_MS) / this.COUNT_MS, index = Math.floor(at), text = this.COUNTDOWN[index];
-          const p = clamp((at - index) / 0.35), pop = 1 + 0.7 * (1 - p) ** 2;
-          const full = Math.min(arenaH * 0.4, arenaW * 0.8 / GameTools.widthOf(ctx, text));
-          ctx.globalAlpha = 0.3 + 0.7 * p;
-          GameTools.tag(ctx, text, left + arenaW / 2, top + arenaH / 2, full * pop, Infinity, true, 0.1);
-          ctx.globalAlpha = 1;
-        }
+        GameTools.countdown(ctx, left, top, arenaW, arenaH, elapsed - INTRO_MS);
 
         // 우승자: 자기 잉크 위에서 폴짝폴짝 뛰며 좋아한다.
         let head;
@@ -467,27 +457,48 @@ const InkBattle = {
 
         // 오른쪽 순위: 많이 모은 순서로 다섯 명
         const px = w - panelW - 2, logRowH = 23, logRows = h >= 400 ? 5 : 3, logH = 24 + logRows * logRowH;
-        const rowH = Math.min(46, (h - 60 - logH) / 5), mid = px + panelW / 2;
+        // 랭크 에어리어는 순위와 킬 로그 사이에 지금 점령한 사람을 보여 준다.
+        const holdH = isClam ? 0 : 50, holder = isClam ? null : sim?.holder ?? null;
+        const rowH = Math.min(46, (h - 60 - logH - holdH) / 5), mid = px + panelW / 2;
         GameTools.box(ctx, px, top, panelW, 44 + rowH * 5, 10, '#17443f');
         GameTools.text(ctx, isClam ? '바지락' : '카운트', mid, top + 14, 14, '#fff');
         GameTools.text(ctx, `먼저 ${GOAL}${isClam ? '개' : '초'}`, mid, top + 31, 11, '#a9cdc8');
         ranking.slice(0, 5).forEach((a, i) => {
           const person = personAt[a.id], y = top + 42 + rowH * i;
-          GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isWinner(person) ? '#f4b942' : '#2b716b');
+          const isHolding = a.id === holder && !isRevealed, isBright = isWinner(person) || isHolding;
+          ctx.save();
+          ctx.beginPath();
+          ctx.rect(px, top, panelW, 44 + rowH * 5);
+          ctx.clip();
+          if (isHolding) { ctx.shadowColor = '#ffe27a'; ctx.shadowBlur = 10 + Math.sin(elapsed / 160) * 5; }   // 점령 중이면 노랗게 빛난다
+          GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isHolding ? '#ffdc5e' : isWinner(person) ? '#f4b942' : '#2b716b');
+          ctx.restore();
           const bar = (panelW - 8) * a.score / GOAL;
           if (bar > 4 && !isWinner(person)) GameTools.box(ctx, px + 4, y + rowH - 9, bar, 5, 2, this.paintColor(person));
+          if (isBright) GameTools.ball(ctx, px + 13, y + rowH / 2 - 3, 6, GameTools.INK);
           ctx.fillStyle = this.paintColor(person);
           ctx.beginPath();
           ctx.arc(px + 13, y + rowH / 2 - 3, 4.5, 0, Math.PI * 2);
           ctx.fill();
-          const color = isWinner(person) ? GameTools.INK : '#fff';
+          const color = isBright ? GameTools.INK : '#fff';
           const nameW = panelW - 50;
           GameTools.name(ctx, participants[person].name, px + 21 + nameW / 2, y + rowH / 2 - 3, nameW, rowH - 12, color, 13);
           GameTools.text(ctx, isClam ? String(a.score) : (Math.floor(a.score * 10 + 1e-6) / 10).toFixed(1), px + panelW - 18, y + rowH / 2 - 3, 16, color);
         });
 
-        // 점수 아래: 누가 누구를 쓰러뜨렸는지. 새 기록이 위에서 밀고 들어온다.
-        const logTop = top + 44 + rowH * 5 + 5;
+        // 그 아래: 누가 누구를 쓰러뜨렸는지. 새 기록이 위에서 밀고 들어온다.
+        const logTop = top + 44 + rowH * 5 + 5 + holdH;
+        if (!isClam) {
+          const y = logTop - holdH, person = holder === null ? null : personAt[holder];
+          GameTools.box(ctx, px, y, panelW, holdH - 5, 10, person === null ? '#17443f' : '#ffdc5e');
+          GameTools.text(ctx, '점령 중', mid, y + 11, 11, person === null ? '#a9cdc8' : '#6b5410');
+          if (person === null) GameTools.text(ctx, '비어 있음', mid, y + 29, 13, '#a9cdc8');
+          else {
+            GameTools.ball(ctx, px + 13, y + 29, 6.5, GameTools.INK);
+            GameTools.ball(ctx, px + 13, y + 29, 5, this.paintColor(person));
+            GameTools.name(ctx, participants[person].name, px + 21 + (panelW - 28) / 2, y + 29, panelW - 28, 22, GameTools.INK, 16);
+          }
+        }
         GameTools.box(ctx, px, logTop, panelW, logH, 10, '#17443f');
         GameTools.text(ctx, '킬 로그', mid, logTop + 12, 12, '#a9cdc8');
         const kills = (sim?.kills || []).slice(0, logRows);

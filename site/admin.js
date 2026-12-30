@@ -252,7 +252,7 @@ function renderControls() {
   $('draw').disabled = locked || isPicking;
   $('addPersonForm').hidden = !canEdit;
   $('addPersonForm').querySelector('button').disabled = locked;
-  $('reveal').hidden = phase !== 'drawing' || Boolean(GAMES[game.type]?.autoReveal);
+  $('reveal').hidden = phase !== 'drawing' || GAMES[game.type]?.autoReveal === true;   // 판마다 다르면 미리 티 나지 않게 늘 보여 준다
   $('reveal').disabled = locked || phase !== 'drawing' || !Stage.isFinished(game);
   $('next').hidden = phase !== 'revealed';
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);

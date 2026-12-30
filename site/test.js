@@ -128,7 +128,7 @@ const TestPage = {
     if (this.pick && (this.pick.elapsed += passed * Number($('speed').value)) >= this.pick.duration) this.pick = null;
     if (this.isPlaying) this.elapsed = Math.min(this.duration, this.elapsed + passed * Number($('speed').value));
     if (this.elapsed >= this.duration) {
-      if (this.isPlaying && GAMES[this.game.type].autoReveal) this.isRevealed = true;
+      if (this.isPlaying && isSelfRevealing(this.game)) this.isRevealed = true;
       this.isPlaying = false;
     }
     if (this.isRevealed) this.revealedMs += passed * Number($('speed').value);
@@ -171,7 +171,7 @@ const TestPage = {
     const head = this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
     // 실제 추첨처럼 공개 연출이 끝나면 쓰는 중 표시가 나오고, 이어서 한마디가 나온다. 고치는 동안에도 쓰는 중으로 보여 준다.
     const text = $('speech').value.trim(), now = performance.now();
-    if (!head || !text || this.revealedMs < (GAMES[this.game.type].revealMs || 0)) return;
+    if (!head || !text || this.revealedMs < revealLength(this.game)) return;
     if (!this.readyAt) this.readyAt = now;
     const showAt = Math.max(this.readyAt + this.TYPING_MS, this.speechAt + 1000);
     GameTools.bubble(ctx, width, head, now < showAt ? null : text, now < showAt ? now - this.readyAt : now - showAt);
@@ -180,7 +180,7 @@ const TestPage = {
   showStatus() {
     const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     const isEnd = this.elapsed >= this.duration;
-    const isRevealing = this.isRevealed && this.revealedMs < (GAMES[this.game.type].revealMs || 0);
+    const isRevealing = this.isRevealed && this.revealedMs < revealLength(this.game);
     set('message', this.pick ? '이번 게임은?' : isRevealing ? '당첨자를 공개합니다!' : this.isRevealed ? `당첨자는 ${this.game.participants[this.game.winner].name}님입니다`
       : isEnd ? '추첨이 끝났습니다. 당첨자를 공개해 보세요' : this.elapsed > 0 ? '추첨하고 있습니다' : '시작 전 화면입니다');
     set('play', this.isPlaying ? '일시정지' : isEnd ? '다시 재생' : '재생');

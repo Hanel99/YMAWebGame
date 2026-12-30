@@ -5,14 +5,18 @@
 // 모든 기기에서 같은 경기가 되어야 하므로 굴리는 계산에는 사칙연산과 Math.sqrt만 쓴다.
 const MarbleRun = {
   STEP: 1 / 120,       // 초
-  INTRO_MS: 2000,      // 구슬이 출발 자리로 가는 시간
-  SLOW_MS: 2200,       // 결승선 앞의 이만큼(보통 속도로 잰 시간)은 점점 느리게 보여 준다
-  SLOW_RATE: 0.25,     // 결승선을 지나는 순간의 빠르기
+  INTRO_MS: 1700,      // 구슬이 출발 자리로 가는 시간
+  get START_MS() { return this.INTRO_MS + GameTools.COUNTDOWN_MS; },   // 출발 신호가 끝나고 문이 열리는 때
+  SLOW_MS: 2600,       // 결승선 앞의 이만큼(보통 속도로 잰 시간)은 점점 느리게 보여 준다
+  SLOW_RATE: 0.15,     // 결승선을 지나는 순간의 빠르기
   OUTRO_MS: 900,       // 1등이 들어온 뒤 당첨자를 크게 보여 주기까지의 시간
   AFTER_MS: 4000,      // 1등이 들어온 뒤에도 나머지가 굴러가는 시간
   REVEAL_MS: 1000,     // 당첨자가 가운데로 나오는 시간
   WIDTH: 10,           // 코스 너비. 화면 너비에 맞춰 늘어난다
   START_Y: 5,          // 출발선
+  RANK_FROM: 0.1,      // 1등이 코스의 이만큼을 지나면 순위가 나타나기 시작한다. 그 전에는 거의 동률이라 자꾸 뒤바뀐다
+  RANK_FULL: 0.17,     // 순위가 다 나타나는 때
+  SECONDS: [28.6, 33.3],   // 결승까지의 알맞은 시간(초). 느려지는 구간과 앞뒤 연출을 더하면 전체가 35~40초가 된다
 
   // ---------- 코스 ----------
   // 장애물 묶음을 무작위로 이어 붙인다. 묶음은 (맨 위 y)를 받아 (맨 아래 y)를 돌려준다.
@@ -313,9 +317,9 @@ const MarbleRun = {
   plan(count, seed) {
     const key = count + '/' + seed;
     if (this.plans.has(key)) return this.plans.get(key);
-    const LIMIT = 56;
-    let best = null, sections = 9;
-    for (let i = 0; i < 12; i++) {
+    const LIMIT = 42, [MIN, MAX] = this.SECONDS;
+    let best = null, sections = 8;
+    for (let i = 0; i < (count <= 10 ? 24 : 12); i++) {
       const simSeed = (seed + i * 7919) >>> 0;
       const sim = this.createSim(count, simSeed, sections);
       const leaders = [];
@@ -327,19 +331,19 @@ const MarbleRun = {
       const seconds = steps * this.STEP;
       const changes = leaders.slice(Math.floor(leaders.length * 0.6)).filter((id, j, list) => j && id !== list[j - 1]).length;
       const gap = count > 1 ? sim.course.finish - sim.order[1].y : 0;
-      const penalty = Math.max(0, 33 - seconds) * 3 + Math.max(0, seconds - 50) * 3 + (seconds > LIMIT ? 1000 : 0)
+      const penalty = Math.max(0, MIN - seconds) * 8 + Math.max(0, seconds - MAX) * 8 + (seconds > LIMIT ? 1000 : 0)
         + (count > 1 ? Math.max(0, 3 - changes) * 2 + Math.max(0, gap - 2) : 0);
       if (!best || penalty < best.penalty) best = { simSeed, sections, steps, winner: sim.winner, penalty, seconds };
-      if (penalty === 0 || (i >= 5 && penalty < 8)) break;
+      if (penalty === 0 || (i >= 5 && penalty < 8 && seconds >= MIN && seconds <= MAX)) break;
       // 길이가 맞지 않으면 다음 판의 장애물 수를 조절한다.
-      if (seconds < 33 || seconds > 50) sections = Math.max(3, Math.min(20, Math.round(sections * 41 / seconds)));
+      if (seconds < MIN || seconds > MAX) sections = Math.max(3, Math.min(20, Math.round(sections * (MIN + MAX) / 2 / seconds)));
     }
     this.plans.set(key, best);
     return best;
   },
 
   durationMs(count, seed) {
-    return this.INTRO_MS + this.runMs(this.plan(count, seed).steps * this.STEP * 1000) + this.OUTRO_MS;
+    return this.START_MS + this.runMs(this.plan(count, seed).steps * this.STEP * 1000) + this.OUTRO_MS;
   },
 
   // 느려지는 구간까지 넣은, 출발부터 결승까지 걸리는 시간. finish: 보통 속도로 굴릴 때 걸리는 시간
@@ -360,7 +364,7 @@ const MarbleRun = {
   color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
 
   createScene({ participants, winner, seed }) {
-    const { WIDTH, START_Y, INTRO_MS } = this;
+    const { WIDTH, START_Y, INTRO_MS, START_MS } = this;
     const STEP_MS = this.STEP * 1000;
     const count = participants.length, plan = this.plan(count, seed);
     const sim = this.createSim(count, plan.simSeed, plan.sections);
@@ -382,7 +386,7 @@ const MarbleRun = {
     }
     const clamp = v => Math.max(0, Math.min(1, v));
     const mix = (a, b, v) => a + (b - a) * v;
-    let steps = 0;
+    let steps = 0, farthest = START_Y;   // farthest: 1등이 지금까지 가장 멀리 간 곳
 
     function ball(ctx, x, y, radius, color) {
       GameTools.ball(ctx, x, y, radius, color);
@@ -395,12 +399,14 @@ const MarbleRun = {
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
         // 공개한 뒤에도 나머지 구슬은 이어서 굴러간다.
-        const runMs = elapsed - INTRO_MS + (isRevealed ? revealedMs : 0);
+        const runMs = elapsed - START_MS + (isRevealed ? revealedMs : 0);
         const simMs = Math.min(totalSteps * STEP_MS, this.simTime(runMs, plan.steps * STEP_MS));
         const targetSteps = Math.min(totalSteps, Math.ceil(simMs / STEP_MS - 1e-6));
-        while (steps < targetSteps) { sim.step(); steps++; }
+        while (steps < targetSteps) { sim.step(); steps++; farthest = Math.max(farthest, sim.order[0].y); }
+        const progress = (farthest - START_Y) / (course.finish - START_Y);
+        const ranked = clamp((progress - this.RANK_FROM) / (this.RANK_FULL - this.RANK_FROM));   // 순위가 나타난 정도
         const part = clamp(1 - (steps - simMs / STEP_MS));
-        const intro = clamp(elapsed / (INTRO_MS - 500)), move = intro * intro * (3 - 2 * intro);
+        const intro = clamp(elapsed / (INTRO_MS - 300)), move = intro * intro * (3 - 2 * intro);
 
         // 1등이 화면의 60% 높이쯤에 오게 한다.
         // 옆으로 긴 화면에서는 코스를 가운데에 두어, 아래로 보이는 길이가 너무 짧아지지 않게 한다.
@@ -447,7 +453,7 @@ const MarbleRun = {
           ctx.lineWidth = unit * 0.18;
           ctx.stroke();
         };
-        if (elapsed < INTRO_MS) line(0, START_Y + 0.09, WIDTH, START_Y + 0.09, '#f4b942'); // 출발 문
+        if (elapsed < START_MS) line(0, START_Y + 0.09, WIDTH, START_Y + 0.09, '#f4b942'); // 출발 문
         for (const s of course.walls) if (isSeen(s.y1, s.y2)) line(s.x1, s.y1, s.x2, s.y2, '#a9cdc8');
         for (const s of course.springs) {
           if (!isSeen(Math.min(s.y1, s.y2) - 1, Math.max(s.y1, s.y2) + 1)) continue;
@@ -489,24 +495,27 @@ const MarbleRun = {
         const isOut = person => isRevealed && revealedMs > 0 && person === winner;
         for (const { person, x, y } of spots) if (!isOut(person)) ball(ctx, x, y, r * unit, this.color(person));
         const tagSize = Math.max(9, Math.min(15, unit * (count <= 12 ? 0.32 : 0.27)));
-        const isRunning = elapsed > INTRO_MS;
+        const isRunning = elapsed > START_MS;
         for (const { person, place, x, y } of spots) {
           if (isOut(person)) continue;
-          const isLeader = isRunning && place === 0;
+          const isLeader = ranked > 0 && place === 0;
           if (isLeader) {
+            ctx.globalAlpha = ranked;
             ctx.beginPath();
             ctx.arc(x, y, r * unit + 2, 0, Math.PI * 2);
             ctx.lineWidth = 3;
             ctx.strokeStyle = '#ffd36b';
             ctx.stroke();
+            ctx.globalAlpha = 1;
           }
-          const size = isLeader ? tagSize * 1.25 : tagSize;
-          GameTools.tag(ctx, participants[person].name, x, y - r * unit - size * 0.65, size, w, count <= 12 || place < 5);
+          const size = isLeader ? tagSize * (1 + 0.25 * ranked) : tagSize;
+          GameTools.tag(ctx, participants[person].name, x, y - r * unit - size * 0.65, size, w, count <= 12 || (ranked > 0 && place < 5));
         }
 
         // 왼쪽 위: 지금 순위, 오른쪽: 전체 코스에서의 위치
         if (isRunning) {
-          const boardW = Math.max(92, Math.min(130, w * 0.25)), rowH = 19, shown = sim.order.slice(0, 5);
+          const boardW = Math.max(92, Math.min(130, w * 0.25)), rowH = 19, shown = ranked > 0 ? sim.order.slice(0, 5) : [];
+          ctx.globalAlpha = ranked;
           GameTools.box(ctx, 6, 6, boardW, shown.length * rowH + 8, 8, '#0b1f1dcc');
           shown.forEach((m, i) => {
             const person = personAt[m.id], y = 10 + rowH * (i + 0.5);
@@ -514,13 +523,16 @@ const MarbleRun = {
             GameTools.ball(ctx, 30, y, 4.5, this.color(person));
             GameTools.name(ctx, participants[person].name, 38 + (boardW - 40) / 2, y, boardW - 42, rowH - 4, i ? '#fff' : '#ffd36b', 12);
           });
+          ctx.globalAlpha = 1;
           const mapTop = 12, mapH = h - 24, mapX = w - 9;
           GameTools.box(ctx, mapX - 2, mapTop, 4, mapH, 2, '#ffffff40');
           for (const m of [...sim.order].reverse()) {
             const y = mapTop + mapH * clamp((m.y - START_Y) / (course.finish - START_Y));
-            GameTools.ball(ctx, mapX, y, m === sim.order[0] ? 5 : 3.5, this.color(personAt[m.id]));
+            GameTools.ball(ctx, mapX, y, ranked > 0 && m === sim.order[0] ? 3.5 + 1.5 * ranked : 3.5, this.color(personAt[m.id]));
           }
         }
+
+        GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
 
         // 1등이 들어온 순간 폭죽이 터지고, 이어서 당첨자가 가운데로 나온다.
         let head;

@@ -8,11 +8,12 @@ GAMES.island = {
   // 풀밭(초록)과 무너지는 땅(빨강) 위에서도, 어두운 결과 화면에서도 잘 보이는 색
   COLORS: ['#ffd23f', '#58b7f0', '#fff6dc', '#b98af0', '#ff9ad0'],
   MOVE_MS: 1500,
+  get START_MS() { return this.MOVE_MS + GameTools.COUNTDOWN_MS; },   // 자리를 잡고 출발 신호가 끝나는 때
   CUT_MS: 4500,
   FINAL_MS: 2300,
   revealMs: 3200,
   MAX_CUTS: 6,
-  durationMs(count, seed) { return this.MOVE_MS + (this.leftCounts(count, seed).length - 2) * this.CUT_MS + this.FINAL_MS; },
+  durationMs(count, seed) { return this.START_MS + (this.leftCounts(count, seed).length - 2) * this.CUT_MS + this.FINAL_MS; },
 
   // 무너질 때마다 남는 인원: [전체, ..., 2, 1]
   leftCounts(count, seed) {
@@ -89,7 +90,7 @@ GAMES.island = {
   },
 
   create({ participants, winner, seed }) {
-    const { MOVE_MS, CUT_MS, FINAL_MS, COLORS } = this;
+    const { MOVE_MS, START_MS, CUT_MS, FINAL_MS, COLORS } = this;
     const colorOf = i => COLORS[i % COLORS.length];
     const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850, SHUFFLE_END = 4300;
     const TREMBLE = 1600, DROP_END = 2300, CLOSE_UP = 3200;   // 공개한 뒤 떨림, 2등 추락, 1등 확대가 끝나는 때
@@ -120,7 +121,7 @@ GAMES.island = {
 
     return {
       draw(ctx, w, h, elapsed, isRevealed, revealedMs) {
-        const time = Math.max(0, elapsed - MOVE_MS);
+        const time = Math.max(0, elapsed - START_MS);
         const k = Math.min(cuts.length - 1, Math.floor(time / CUT_MS)), t = time - k * CUT_MS;
         const isFinal = k === cuts.length - 1;
         const fall = isRevealed ? clamp((revealedMs - TREMBLE) / (DROP_END - TREMBLE)) : isFinal ? 0 : clamp((t - FALL_START) / (FALL_END - FALL_START));
@@ -138,7 +139,7 @@ GAMES.island = {
 
         // 경고 불빛: 빠르게 오가다 느려지며 무너질 쪽에 멈춘다. 마지막에는 양쪽 모두 켜 둔다.
         let warned = null;
-        if (elapsed > MOVE_MS && !isRevealed) {
+        if (elapsed > START_MS && !isRevealed) {
           const blinkMs = isFinal ? FINAL_MS : BLINK_MS;
           const p = clamp(t / blinkMs), blinks = cuts[k].blinks;
           const step = Math.min(blinks - 1, Math.floor(blinks * (1 - (1 - p) ** 2)));
@@ -210,6 +211,7 @@ GAMES.island = {
           GameTools.tag(ctx, participants[i].name, x, y - size * 1.12, tagSize, w, isRevealed || isFinal);
         }
         ctx.globalAlpha = 1;
+        GameTools.countdown(ctx, 0, 0, w, h, elapsed - MOVE_MS);
         const head = hero ? GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
           { name: participants[winner].name, color: colorOf(winner), from: { x: hero.x, ground: hero.y, size: hero.size }, zoom, ms: joyMs }) : undefined;
         ctx.restore();

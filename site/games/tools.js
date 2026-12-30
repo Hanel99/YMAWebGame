@@ -362,6 +362,22 @@ const GameTools = {
     ctx.restore();
   },
 
+  // ---------- 출발 신호 (자리를 잡고 나서 시작하는 게임 공통) ----------
+  COUNTDOWN: ['3', '2', '1', 'Start!'],
+  COUNT_MS: 500,       // 하나를 보여 주는 시간
+  COUNTDOWN_MS: 2000,  // 모두 보여 주는 시간. 이만큼 지나면 게임을 시작한다
+
+  // 글자마다 크게 나타났다가 제 크기로 줄어들며 자리를 잡는다. (left, top, w, h): 가운데를 맞출 영역, ms: 신호가 시작된 뒤 지난 시간
+  countdown(ctx, left, top, w, h, ms) {
+    if (ms < 0 || ms >= this.COUNTDOWN_MS) return;
+    const at = ms / this.COUNT_MS, index = Math.floor(at), text = this.COUNTDOWN[index];
+    const p = Math.min(1, (at - index) / 0.35), pop = 1 + 0.7 * (1 - p) ** 2;
+    const full = Math.min(h * 0.4, w * 0.8 / this.widthOf(ctx, text));
+    ctx.globalAlpha = 0.3 + 0.7 * p;
+    this.tag(ctx, text, left + w / 2, top + h / 2, full * pop, Infinity, true, 0.1);
+    ctx.globalAlpha = 1;
+  },
+
   box(ctx, x, y, w, h, radius, color) {
     ctx.beginPath();
     ctx.roundRect(x, y, w, h, radius);

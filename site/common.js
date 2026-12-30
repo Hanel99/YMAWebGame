@@ -169,6 +169,14 @@ function gameDuration(game) {
   return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length, game.seed) : type.durationMs;
 }
 
+// 판마다 다른 게임은 (인원, seed)를 받는 함수로 적어 둔다.
+const gameOption = (game, key) => {
+  const value = GAMES[game?.type]?.[key];
+  return typeof value === 'function' ? value(game.participants.length, game.seed) : value;
+};
+const revealLength = game => gameOption(game, 'revealMs') || 0;          // 공개 연출의 길이
+const isSelfRevealing = game => Boolean(gameOption(game, 'autoReveal')); // 끝나는 순간 저절로 공개하는지
+
 const Stage = {
   key: '',
   scene: null,
@@ -252,16 +260,16 @@ const Stage = {
   isFinished: game => Rounds.elapsed(game, store.now()) >= gameDuration(game),
 
   // 끝나는 순간 바로 공개하는 게임은, 관리자 화면이 당첨을 기록하기를 기다리지 않고 장면을 이어 간다.
-  isAutoRevealed(game) { return game?.phase === 'drawing' && Boolean(GAMES[game.type]?.autoReveal) && this.isFinished(game); },
+  isAutoRevealed(game) { return game?.phase === 'drawing' && isSelfRevealing(game) && this.isFinished(game); },
 
   // 공개한 뒤 흐른 시간. 공개 시각은 당첨 기록에 있고, 연출 중에는 hideWinner가 game으로 옮겨 둔다.
   revealElapsed(game, rounds) {
     if (this.isAutoRevealed(game)) return Math.max(0, store.now() - Rounds.finishAt(game, gameDuration(game)));
     const at = game.revealedAt ?? rounds[game.roundId]?.winner?.at;
-    return at === undefined ? GAMES[game.type]?.revealMs || 0 : Math.max(0, store.now() - at);
+    return at === undefined ? revealLength(game) : Math.max(0, store.now() - at);
   },
   revealLeft(game, rounds) {
-    return game?.phase === 'revealed' ? Math.max(0, (GAMES[game.type]?.revealMs || 0) - this.revealElapsed(game, rounds)) : 0;
+    return game?.phase === 'revealed' ? Math.max(0, revealLength(game) - this.revealElapsed(game, rounds)) : 0;
   },
   isRevealing(game, rounds) { return this.revealLeft(game, rounds) > 0; },
 
