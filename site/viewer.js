@@ -11,6 +11,7 @@ function showGate(isOpen) {
   $('gate').hidden = !isOpen;
   $('content').hidden = isOpen;
   $('drawer').hidden = isOpen;
+  $('nameArea').hidden = isOpen;
   $('logout').hidden = !myName;
 }
 

@@ -3,6 +3,8 @@ const Chat = {
   COOLDOWN_MS: 700,
   key: null,
   sentAt: 0,
+  height: 0,
+  sticksToEnd: true,       // 맨 아래를 보고 있는지. 채팅창 높이가 바뀌어도 이어진다
   makeButtons: () => [],   // 관리자 페이지에서 메시지 옆에 붙이는 버튼
 
   start() {
@@ -12,7 +14,15 @@ const Chat = {
     });
     // 새 메시지가 와도, 위로 올려 지난 내용을 읽는 중이면 그대로 둔다.
     $('chatJump').addEventListener('click', () => this.toEnd());
-    $('chatList').addEventListener('scroll', () => { if (this.isAtEnd()) $('chatJump').hidden = true; });
+    $('chatList').addEventListener('scroll', () => {
+      if ($('chatList').clientHeight !== this.height) return;   // 높이가 막 바뀐 것은 사람이 올린 것이 아니다
+      this.sticksToEnd = this.isAtEnd();
+      if (this.sticksToEnd) $('chatJump').hidden = true;
+    });
+    new ResizeObserver(() => {
+      this.height = $('chatList').clientHeight;
+      if (this.sticksToEnd) this.toEnd();
+    }).observe($('chatList'));
   },
 
   isAtEnd() {
@@ -20,6 +30,7 @@ const Chat = {
     return list.scrollHeight - list.scrollTop - list.clientHeight < 40;
   },
   toEnd() {
+    this.sticksToEnd = true;
     $('chatList').scrollTop = $('chatList').scrollHeight;
     $('chatJump').hidden = true;
   },
@@ -28,7 +39,7 @@ const Chat = {
     const messages = view.chat;
     const key = messages.map(message => message.n + '/' + message.at).join();
     if (key === this.key) return;
-    const isFirst = this.key === null, wasAtEnd = this.isAtEnd();
+    const isFirst = this.key === null, wasAtEnd = this.sticksToEnd;
     const last = messages[messages.length - 1];
     const isNew = last && last.n > (this.lastN ?? -1);
     this.key = key;

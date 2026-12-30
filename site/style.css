@@ -27,6 +27,7 @@ header, main, .notice { max-width: 1080px; margin-inline: auto; }
 header { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 20px; padding: 20px 0; }
 nav { display: flex; gap: 16px; font-size: 15px; }
 #connection { margin-left: auto; color: var(--muted); font-size: 14px; }
+.my-name { margin-right: -12px; font-size: 14px; white-space: nowrap; }
 .notice { margin-bottom: 20px; padding: 12px 14px; border-radius: var(--radius); background: #fbe3df; color: #7c1d10; font-size: 14px; }
 
 .columns { display: grid; gap: 28px; grid-template-columns: minmax(0, 1fr); }
@@ -123,15 +124,32 @@ tr.current td { background: #fff4d9; }
 /* 관전 페이지: 오른쪽 당첨자 서랍 */
 .viewer { max-width: 620px; display: grid; gap: 24px; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
-/* PC: 왼쪽 게임은 고정하고 오른쪽만 스크롤에 따라 움직인다 */
+/* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
+body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
+body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
+body:has(> .viewer) > :is(header, .notice) { width: 100%; }
+.viewer > .viewer-side, .viewer .chat { display: flex; flex-direction: column; }
+.viewer .chat { flex: 1 0 auto; }
+.viewer .chat-box { flex: 1 0 260px; }
+.viewer .chat-list { position: absolute; inset: 0; height: auto; }
+/* PC: 왼쪽은 게임, 오른쪽은 참가자와 채팅 */
 @media (min-width: 900px) {
-  .viewer { max-width: 1480px; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); padding-right: 40px; align-items: start; }
+  .viewer { max-width: 1480px; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); padding-right: 40px; }
+  body > .viewer { grid-template-rows: minmax(0, 1fr); }
   body:has(> .viewer) header { max-width: 1480px; padding-right: 40px; }
-  .viewer .viewer-game { position: sticky; top: 16px; }
-  .viewer .stage { display: flex; flex-direction: column; justify-content: center; min-height: calc(100vh - 100px); }
+  .viewer > .viewer-game { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+  .viewer .stage { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
   .viewer .stage canvas { height: auto; min-height: 280px; flex: 1 1 0; }
-  .viewer .chat-list { height: clamp(260px, 48vh, 560px); }
-  .viewer .speech-form { position: sticky; top: 16px; z-index: 2; box-shadow: 0 6px 18px #1d2b3a33; }
+  .viewer .chat-box { flex-basis: 160px; }
+  .viewer .speech-form { position: sticky; top: 0; z-index: 2; box-shadow: 0 6px 18px #1d2b3a33; }
+}
+/* 화면이 너무 낮지 않으면 페이지를 화면 높이에 고정해 스크롤을 없앤다. 오른쪽 내용이 넘칠 때만 오른쪽 안에서 스크롤된다. */
+@media (min-width: 900px) and (min-height: 520px) {
+  body:has(> .viewer:not([hidden])) { height: 100vh; height: 100dvh; min-height: 0; }
+  body > .viewer { flex: 1 1 0; min-height: 0; }
+  .viewer > .viewer-side { min-height: 0; margin: -6px; padding: 6px; overflow-y: auto; }
+  .viewer > .viewer-side > * { flex-shrink: 0; }
+  .viewer .stage canvas { min-height: 0; }
 }
 .drawer { --drawer-width: min(400px, calc(100vw - 52px)); position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: var(--drawer-width); transform: translateX(100%); transition: transform .25s ease-out; }
 .drawer-open .drawer { transform: none; }
