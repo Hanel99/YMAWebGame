@@ -8,7 +8,7 @@ GAMES.island = {
   // 풀밭(초록)과 무너지는 땅(빨강) 위에서도, 어두운 결과 화면에서도 잘 보이는 색
   COLORS: ['#ffd23f', '#58b7f0', '#fff6dc', '#b98af0', '#ff9ad0'],
   MOVE_MS: 1500,
-  get START_MS() { return this.MOVE_MS + GameTools.COUNTDOWN_MS; },   // 자리를 잡고 출발 신호가 끝나는 때
+  START_MS: 2000,   // 자리를 잡고 땅이 흔들리기 시작하는 때
   CUT_MS: 4500,
   FINAL_MS: 2300,
   revealMs: 3200,
@@ -211,7 +211,6 @@ GAMES.island = {
           GameTools.tag(ctx, participants[i].name, x, y - size * (1.12 + GameTools.hatRoom), tagSize, w, isRevealed || isFinal);
         }
         ctx.globalAlpha = 1;
-        GameTools.countdown(ctx, 0, 0, w, h, elapsed - MOVE_MS);
         const head = hero ? GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
           { name: participants[winner].name, color: colorOf(winner), from: { x: hero.x, ground: hero.y, size: hero.size }, zoom, ms: joyMs }) : undefined;
         ctx.restore();

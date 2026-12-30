@@ -32,6 +32,7 @@ const GiftChairs = {
 
 GAMES.chairs = Xmas.game({
   title: '선물 의자 뺏기',
+  isRing: true,
   plan: (count, random) => {
     const rounds = [];
     let seats = Array.from({ length: count }, (_, i) => i), at = 0, turn0 = 0;
@@ -65,16 +66,18 @@ GAMES.chairs = Xmas.game({
     for (const x of [0.07, 0.93]) Xmas.tree(ctx, w * x, h * 0.24, h * 0.2);
     if (!round) { const size = h * 0.2; s.person(0, w / 2, h * 0.6, size, { pose: s.isDone ? 'cheer' : 'ready' }); Xmas.gift(ctx, w / 2 + size * 0.6, h * 0.57, size * 0.4); s.tag(0, w / 2, h * 0.64, 18, true); return; }
     const inRound = t - round.at, n = round.seats.length, walk = GameKit.clamp((inRound - GATHER_MS) / round.walkMs), stopMs = inRound - GATHER_MS - round.walkMs, isStop = stopMs >= 0, dash = GameKit.smooth(stopMs / DASH_MS), prev = plan.rounds[k - 1];
+    // 첫 판은 처음 선 자리에서 걷기 시작해 정해진 곳에서 멈춘다. 너무 조금만 걷게 되면 반대쪽으로 돈다.
+    const shift = prev ? 0 : s.personOf(0) / n, rest = ((round.turns - shift) % 1 + 1) % 1, turns = prev ? round.turns : rest >= 0.2 && rest <= 0.6 || rest > 0.8 ? rest : rest - 1;
     const sized = GiftChairs.ring(w, h, 0, n).size, chairs = Array.from({ length: round.k }, (_, j) => GiftChairs.chair(w, h, j, round.k, sized)), sitOn = c => ({ x: c.x, y: c.y - c.size * 0.62 });
     const list = chairs.map((c, j) => ({ y: c.y, draw: () => Xmas.gift(ctx, c.x, c.y - c.size * 0.5, c.size, Xmas.GIFTS[j % 5]) }));
     const names = [];
     for (const [i, seat] of round.seats.entries()) {
-      const turn = round.turn0 + i / n + round.turns * walk, ring = GiftChairs.ring(w, h, turn, n), sit = round.stay.indexOf(seat), isStay = sit >= 0;
-      let at = ring, isLeft = Math.sin(Math.PI + turn * Math.PI * 2) > 0, isRunning = t > 0 && !isStop, alpha = 1, depth = 0;
+      const turn = round.turn0 + i / n + shift + turns * walk, ring = GiftChairs.ring(w, h, turn, n), sit = round.stay.indexOf(seat), isStay = sit >= 0;
+      let at = ring, isLeft = Math.sin(Math.PI + turn * Math.PI * 2) * turns > 0, isRunning = t > 0 && !isStop, alpha = 1, depth = 0;
       if (prev && inRound < GATHER_MS) {
         const size = GiftChairs.ring(w, h, 0, prev.seats.length).size;
         at = s.blend({ ...sitOn(GiftChairs.chair(w, h, i, prev.k, size)), size }, ring, GameKit.smooth(inRound / GATHER_MS));
-      } else if (!prev && s.move < 1) at = s.blend(GiftChairs.ring(w, h, s.personOf(seat) / count, count), ring, s.move);
+      }
       if (isStop) {
         if (isStay) {
           const c = chairs[sit], go = GameKit.smooth(stopMs / DASH_MS * 1.25);

@@ -4,6 +4,7 @@
 // 그래서 plan은 인원과 seed로만 정해지고, 당첨자를 몰라도 게임의 길이를 알 수 있다.
 const GameKit = {
   INTRO_MS: 1500,     // 참가자 순서로 서 있다가 제 자리로 가는 시간
+  LEAD_MS: 500,       // 출발 신호가 없는 게임이 시작하기 전에 잠깐 뜸을 들이는 시간
   get START_MS() { return this.INTRO_MS + GameTools.COUNTDOWN_MS; },   // 자리를 잡고 3 2 1 Start!까지 끝나는 때
   OUTRO_MS: 1100,     // 승부가 난 뒤 공개할 때까지의 시간
   REVEAL_MS: 2400,

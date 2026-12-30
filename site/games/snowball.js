@@ -1,6 +1,19 @@
-// 눈사람 만들기. 눈덩이를 굴려 키운다. 부딪히면 작은 쪽이 부서져 처음부터 다시 굴린다. 끝났을 때 가장 큰 눈덩이가 이긴다.
+// 눈사람 만들기. 눈덩이를 굴려 키운다. 부딪히면 작은 쪽이 부서져 처음부터 다시 굴린다. 
+// 시간이 끝나면 저마다 모은 눈덩이를 몸통 삼아 눈사람을 만들고, 키가 가장 큰 눈사람이 이긴다.
 const BigSnow = {
-  W: 1.2, RUN_MS: 21000, START_R: 0.012,
+  W: 1.2, RUN_MS: 18000, START_R: 0.012,
+  STOP_MS: 800, LINE_MS: 1300, HEAD_MS: 1000, COUNT_MS: 2300,   // 멈추고, 줄지어 서고, 머리를 얹고, 키를 잰다
+
+  cm: r => Math.round(r * 2200),   // 눈덩이 크기에 맞는 눈사람의 키
+
+  // 눈사람을 세울 자리. 저마다 굴리던 곳에서 가까운 자리로 가도록 위에서부터, 왼쪽부터 채운다. → [자리] = { x, ground, w, h }
+  places(w, h, ends) {
+    const top = h * 0.13, spots = ends.map((_, i) => GameKit.grid(i, ends.length, w * 0.98, h * 0.97 - top, 0.95)), rows = new Map(), made = [];
+    for (const spot of spots) rows.set(spot.y, [...(rows.get(spot.y) || []), spot]);
+    const seats = ends.map((_, seat) => seat).sort((a, b) => ends[a].y - ends[b].y);
+    for (const row of rows.values()) seats.splice(0, row.length).sort((a, b) => ends[a].x - ends[b].x).forEach((seat, i) => { const { x, y, w: tw, h: th } = row[i]; made[seat] = { x: w * 0.01 + x, ground: top + y + th * 0.27, w: tw, h: th }; });
+    return made;
+  },
 
   run(count, random) {
     const dt = Xmas.STEP, cap = count <= 6 ? 0.115 : count <= 15 ? 0.095 : count <= 30 ? 0.08 : 0.068;
@@ -36,13 +49,56 @@ const BigSnow = {
       const top = all.reduce((best, one, i) => one.r > all[best].r ? i : best, 0);
       if (top !== leader) { leader = top; last = time; changes++; }
     }
-    return { frames, hits, winner: leader, finishMs: this.RUN_MS + 200, penalty: count < 2 ? 0 : Math.max(0, 14 - last) + Math.max(0, 3 - changes) };
+    // 1등과 2등의 키가 눈으로 구별되는 판을 고른다.
+    const tall = all.map(({ r }) => this.cm(r)).sort((a, b) => b - a), isClose = count > 1 && tall[0] - tall[1] < 4;
+    return { frames, hits, winner: leader, finishMs: this.RUN_MS + this.STOP_MS + this.LINE_MS + this.HEAD_MS + this.COUNT_MS + 300, penalty: count < 2 ? 0 : Math.max(0, 12 - last) + Math.max(0, 3 - changes) + (isClose ? 20 : 0) };
+  },
+
+  // 눈덩이를 굴려 와 줄지어 서고, 머리를 얹은 뒤 키를 잰다. 모두 같은 빠르기로 재므로 가장 큰 눈사람이 마지막까지 올라간다.
+  build(s, list, size) {
+    const { ctx, w, h, t, shown, plan, count } = s, lineAt = t - this.RUN_MS - this.STOP_MS, headAt = lineAt - this.LINE_MS, countAt = headAt - this.HEAD_MS, end = plan.frames.at(-1);
+    const radius = seat => end[seat * 3 + 2], places = this.places(w, h, Array.from({ length: count }, (_, seat) => ({ x: end[seat * 3], y: end[seat * 3 + 1] }))), most = radius(plan.winner), tile = places[0];
+    const full = Math.min(tile.h * 0.62, tile.w * 0.85, h * 0.42), go = GameKit.smooth(lineAt / this.LINE_MS), body = Math.min(size, full * 0.62), measured = GameKit.clamp(countAt / this.COUNT_MS) * this.cm(most), label = Xmas.label(Math.min(tile.h * 0.42, tile.w * 0.5));
+    const isDone = countAt >= this.COUNT_MS;
+    const all = list.map(one => {
+      // 사람은 눈덩이가 가는 쪽의 뒤에 붙어 밀고, 그대로 눈사람 옆에 선다. behind: 1이면 눈덩이의 오른쪽
+      const { seat, r, isLeft } = one, place = places[seat], tall = full * radius(seat) / most, behind = one.x > place.x ? 1 : -1, x = place.x - behind * tile.w * 0.13, now = GameKit.mix(r, Math.max(2, tall * 0.29), go), tallNow = GameKit.mix(size, body, go);
+      const side = GameKit.mix(isLeft ? 1 : -1, behind, GameKit.smooth(lineAt / 250)), bx = GameKit.mix(one.x, x, go);
+      return { seat, tall, ground: GameKit.mix(one.y + r, place.ground, go), x: bx, r: now, fromLeft: behind > 0, px: bx + side * (now + tallNow * GameKit.mix(0.2, 0.3, go)), pg: GameKit.mix(one.y + r * 0.5 + size * 0.12, place.ground + 1, go), size: tallNow };
+    }).sort((a, b) => a.ground - b.ground);
+    for (const { seat, tall, x, ground, r, px, pg, size: person, fromLeft } of all) {
+      const isWin = isDone && seat === plan.winner, drop = GameKit.clamp((headAt - 150 - seat * 37 % 250) / 420), isBuilt = drop >= 1;
+      if (isWin) GameTools.light(ctx, x, ground - tall * 0.5, tall * 0.95, 0.15, 0.6);
+      if (isBuilt) Xmas.snowman(ctx, x, ground, tall, s.color(seat));
+      else {
+        const line = Math.max(1, r * 0.07);
+        GameTools.ball(ctx, x, ground - r * 0.93, r + line, GameTools.INK);
+        GameTools.ball(ctx, x, ground - r * 0.93, r, '#fbfdff');
+        if (go < 1) for (let i = 0; i < 3; i++) { const roll = shown / 200 * (fromLeft ? -1 : 1) + i * 2.1; GameTools.ball(ctx, x + Math.cos(roll) * r * 0.6, ground - r * 0.93 + Math.sin(roll) * r * 0.6, r * 0.22, '#cddfeb'); }
+        if (drop > 0) { const y = ground - tall * (0.7 + 0.45 * (1 - drop * drop)); GameTools.ball(ctx, x, y, tall * 0.21 + line, GameTools.INK); GameTools.ball(ctx, x, y, tall * 0.21, '#fbfdff'); }
+      }
+      s.person(seat, px, pg, person, { pose: go < 1 ? 'run' : isWin ? 'cheer' : 'ready', stride: shown / 75 + seat, isLeft: fromLeft });
+    }
+    for (const { seat, tall, x, ground } of all) {
+      const mine = this.cm(radius(seat)), isUp = measured < mine, isWin = isDone && seat === plan.winner, place = places[seat];
+      s.tag(seat, GameKit.mix(x, place.x, go), ground + label * 0.9, label, count <= 10 || isWin);
+      if (countAt < 0) continue;
+      const text = `${Math.round(Math.min(mine, measured))}cm`, font = label * (isUp || isWin ? 1.15 : 1);
+      // 다 잰 눈사람은 흐리게 하고, 아직 올라가는 눈사람을 돋보이게 한다.
+      ctx.globalAlpha = isUp || isWin ? 1 : 0.7;
+      GameTools.tag(ctx, text, x, ground - tall * 0.95 - font * 0.75, font, w, true);
+      if (isUp || isWin) GameTools.text(ctx, text, Math.max(GameTools.widthOf(ctx, text) * font / 2 + 3, x), ground - tall * 0.95 - font * 0.75, font, '#ffd84d');
+      ctx.globalAlpha = 1;
+    }
+    if (headAt < 0 || isDone) GameKit.badge(ctx, isDone ? `1등 ${s.name(plan.winner)}` : '눈사람 만들기');
+    if (!isDone) GameKit.pop(ctx, w, h * 0.075, '가장 큰 눈사람은?', Math.min(w, h) * 0.08, headAt, this.HEAD_MS + this.COUNT_MS);
   }
 };
 
 GAMES.snowball = Xmas.game({
   title: '눈사람 만들기',
-  plan: (count, random) => Xmas.best(8, () => BigSnow.run(count, random)),
+  isMoved: true, isCounted: true,
+  plan: (count, random) => Xmas.best(12, () => BigSnow.run(count, random)),
 
   draw(s) {
     const { ctx, w, h, t, shown, plan, count } = s, { frames, hits } = plan, unit = Math.min(w / BigSnow.W, h), size = Math.min(unit * 0.11, Math.sqrt(w * h / (count + 2)) * 0.4);
@@ -54,10 +110,11 @@ GAMES.snowball = Xmas.game({
       return { seat, x: spot.x, y: spot.y, r: Math.max(3, spot.size), isLeft: dx < 0, hit: hits.findLast(hit => hit.lose === seat && hit.at <= t) };
     });
     const lead = t > 1500 ? list.reduce((a, b) => b.r > a.r ? b : a).seat : -1, isOver = t >= BigSnow.RUN_MS;
+    if (t >= BigSnow.RUN_MS + BigSnow.STOP_MS) { BigSnow.build(s, list, size); return; }
     list.sort((a, b) => a.y - b.y);
     for (const { seat, x, y, r, isLeft, hit } of list) {
       const since = hit ? t - hit.at : Infinity, side = isLeft ? 1 : -1, px = x + side * (r + size * 0.2), isStunned = since < 800;
-      s.person(seat, px, y + r * 0.5 + size * 0.12, size, { pose: t > 0 && !isOver && !isStunned ? 'run' : isOver && seat === lead ? 'cheer' : 'ready', stride: shown / 75 + seat, isLeft, turn: isStunned ? Math.sin(since / 800 * Math.PI) * 0.8 : 0 });
+      s.person(seat, px, y + r * 0.5 + size * 0.12, size, { pose: t > 0 && !isOver && !isStunned ? 'run' : 'ready', stride: shown / 75 + seat, isLeft, turn: isStunned ? Math.sin(since / 800 * Math.PI) * 0.8 : 0 });
       GameTools.ball(ctx, x, y, r + Math.max(1.5, r * 0.07), seat === lead ? '#ffc933' : GameTools.INK);
       GameTools.ball(ctx, x, y, r, '#fbfdff');
       // 굴러가는 무늬
@@ -68,7 +125,6 @@ GAMES.snowball = Xmas.game({
       const roll = isOver ? 0 : shown / 260 * side * -1;
       for (let i = 0; i < 3; i++) GameTools.ball(ctx, x + Math.cos(roll + i * 2.1) * r * 0.6, y + Math.sin(roll + i * 2.1) * r * 0.6, r * 0.22, '#cddfeb');
       ctx.restore();
-      if (isOver && seat === lead) Xmas.snowman(ctx, x, y + r, r * 2.6, s.color(seat));
     }
     for (const { at, x, y, r } of hits) {
       const p = (t - at) / 600;
@@ -80,7 +136,8 @@ GAMES.snowball = Xmas.game({
     }
     for (const { seat, x, y, r } of list) s.tag(seat, x, y + r + Xmas.label(size) * 0.8, Xmas.label(size * 1.1), count <= 10 || seat === lead);
     const left = Math.max(0, BigSnow.RUN_MS - t);
-    GameKit.badge(ctx, isOver ? '끝!' : `${Math.ceil(left / 1000)}초`);
+    GameKit.badge(ctx, isOver ? '그만!' : `${Math.ceil(left / 1000)}초`);
     if (lead >= 0) GameKit.badge(ctx, `1등 ${s.name(lead)}`, 8, 40);
+    GameKit.pop(ctx, w, h * 0.45, '그만!', Math.min(w, h) * 0.16, t - BigSnow.RUN_MS, BigSnow.STOP_MS);
   }
 });

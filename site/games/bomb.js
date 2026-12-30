@@ -9,7 +9,7 @@ const BombPass = {
 
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), rounds = [];
-    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - BombPass.GATHER_MS;   // 첫 판은 출발 신호 전에 이미 모여 있다
+    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - BombPass.GATHER_MS;   // 첫 판은 처음부터 둘러서 있다
     const first = [...left];
     while (left.length > 1) {
       const n = left.length, bombs = n <= 3 ? 1 : Math.max(1, Math.min(n - 2, Math.round(n * (0.3 + random() * 0.1))));
@@ -61,7 +61,8 @@ const BombPass = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { clamp, smooth, mix } = GameKit, START_MS = GameKit.LEAD_MS;
+    const inOrder = list => [...list].sort((a, b) => personAt[a] - personAt[b]);   // 남은 사람끼리는 늘 참가자 순서로 둘러선다
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
@@ -85,11 +86,11 @@ const BombPass = {
           const place = (i, n) => { const s = this.spot(i, n), size = sizeFor(n); return { x: w / 2 + s.x * (w * 0.46 - size * 0.25), y: h * 0.56 + s.y * (h * 0.4 - size * 0.4) + size * 0.5, size }; };
           const placeIn = (list, seat) => place(list.indexOf(seat), list.length);
 
-          const now = round ? round.left : plan.first, spots = new Map();
+          const now = inOrder(round ? round.left : plan.first), before = k > 0 ? inOrder(rounds[k - 1].left) : now, spots = new Map();
           for (const seat of now) {
             const person = personAt[seat], to = placeIn(now, seat);
-            const from = k > 0 ? placeIn(rounds[k - 1].left, seat) : place(person, count);
-            const near = k > 0 ? smooth(inRound / (this.GATHER_MS - 100)) : winner === undefined ? 0 : smooth(elapsed / (INTRO_MS - 200));
+            const from = placeIn(before, seat);
+            const near = k > 0 ? smooth(inRound / (this.GATHER_MS - 100)) : 1;
             const out = isBoom && round.victims.includes(seat) ? clamp(boomMs / 800) : 0;
             spots.set(seat, { seat, person, x: mix(from.x, to.x, near), y: mix(from.y, to.y, near), size: mix(from.size, to.size, near), out, isMoving: near > 0 && near < 1, isLeft: to.x < from.x });
           }
@@ -176,7 +177,6 @@ const BombPass = {
             if (isLast) GameKit.pop(ctx, w, h * 0.13, '마지막 두 명!', big * 0.8, inRound, this.GATHER_MS + 900);
             GameKit.pop(ctx, w, h * 0.5, '펑!', big * (isLast ? 2.4 : 1.7), boomMs, isLast ? 1000 : 700);
           }
-          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = list.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: isHeld ? Math.min(boomMs - 1000, 500) : t - finishMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
@@ -190,6 +190,6 @@ GAMES.bomb = {
   title: '폭탄 돌리기',
   autoReveal: count => count < 2,   // 혼자면 터질 폭탄이 없다
   revealMs: count => count < 2 ? GameKit.REVEAL_MS : BombPass.FUSE_MS + BombPass.SMOKE_MS + 1300,
-  durationMs: (count, seed) => GameKit.START_MS + BombPass.plan(count, seed).finishMs + (count < 2 ? GameKit.OUTRO_MS : 0),
+  durationMs: (count, seed) => GameKit.LEAD_MS + BombPass.plan(count, seed).finishMs + (count < 2 ? GameKit.OUTRO_MS : 0),
   create: game => BombPass.create(game)
 };

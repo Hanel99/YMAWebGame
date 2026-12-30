@@ -3,6 +3,7 @@ const SLEIGH = { STOPS: 10, GOAL_MS: 19000 };
 
 Xmas.scenes.sleighrace = Xmas.game({
   title: '루돌프 썰매 경주',
+  isCounted: true,
   plan: (count, random) => Xmas.best(30, () => {
     const runs = Array.from({ length: count }, () => {
       const times = [0], misses = [];
@@ -30,13 +31,13 @@ Xmas.scenes.sleighrace = Xmas.game({
     for (let y = top - 6, r = 0; y < h; y += cell, r++) for (let c = 0; c < 2; c++) { ctx.fillStyle = (r + c) % 2 ? '#fff' : GameTools.INK; ctx.fillRect(goalX + c * cell - cell, y, cell, cell); }
     const list = plan.runs.map((run, seat) => {
       const done = run.times.findLastIndex(time => t >= time), k = Math.min(done, STOPS + 1), wait = run.misses[k] ? 0.35 : 0, p = k > STOPS ? 0 : (t - run.times[k]) / (run.times[k + 1] - run.times[k]);
-      return { seat, k, p, wait, x: X(k + GameKit.smooth((p - wait) / (1 - wait))), lane: GameKit.mix(s.personOf(seat), seat, s.move), since: t - run.times[k], isMiss: run.misses[k] };
+      return { seat, k, p, wait, x: X(k + GameKit.smooth((p - wait) / (1 - wait))), lane: s.personOf(seat), since: t - run.times[k], isMiss: run.misses[k] };
     });
     const isRoomy = laneH > 26;
     for (const { seat, k, p, wait, x, lane, since, isMiss } of list) {
       const base = top + laneH * (lane + 0.97), y = base - Math.min(laneH * 0.32, roof);
       // 지붕과 굴뚝
-      ctx.fillStyle = seat % 2 ? '#ffffff1c' : '#ffffff2e';
+      ctx.fillStyle = lane % 2 ? '#ffffff1c' : '#ffffff2e';
       ctx.fillRect(0, base - laneH * 0.12, w, laneH * 0.12);
       for (let c = 1; c <= STOPS; c++) {
         const isFull = c < k || (c === k && (!isMiss || p > wait)), cx = X(c), cw = Math.max(3, roof * 0.55);

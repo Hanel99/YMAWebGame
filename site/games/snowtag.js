@@ -55,6 +55,7 @@ const SnowTag = {
 
 GAMES.snowtag = Xmas.game({
   title: '눈사람 술래잡기',
+  isMoved: true, isCounted: true,
   plan: (count, random) => Xmas.best(8, () => {
     const made = SnowTag.run(count, random), seconds = made.finishMs / 1000;
     return { ...made, winner: Math.max(0, made.winner), penalty: made.winner < 0 ? 99 : count < 2 ? 0 : Math.max(0, 13 - seconds, seconds - 30) };

@@ -1,6 +1,7 @@
 // 풍선 불기. 저마다 풍선을 계속 분다. 터지면 탈락이고, 터지기 전에 묶은 풍선 가운데 가장 큰 것이 이긴다.
 GAMES.balloon = Xmas.game({
   title: '풍선 불기',
+  isCounted: true,
   plan: (count, random) => Xmas.best(20, () => {
     const seats = Array.from({ length: count }, () => ({ endAt: 4500 + random() * (count < 6 ? 15000 : 16500), rate: 0.9 + random() * 0.2, isPop: random() < 0.62 }));
     if (seats.every(one => one.isPop)) seats[Math.floor(random() * count)].isPop = false;

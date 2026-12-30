@@ -48,8 +48,9 @@ const FreezeGame = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, people, steps, finalAt, finishMs, finalists } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { clamp, smooth, mix } = GameKit, START_MS = GameTools.COUNTDOWN_MS;
     const seats = people.map((_, seat) => seat);
+    const finalLine = [...finalists].sort((a, b) => people[personAt[a]].slot - people[personAt[b]].slot);
     const caughtAt = seats.map(seat => rounds.findIndex(({ caught }) => caught.includes(seat)));
 
     return {
@@ -59,7 +60,7 @@ const FreezeGame = {
         const round = rounds[k], inRound = isFinal ? t - finalAt : t - round.start, chantMs = isFinal ? this.FINAL_MS : round.chantMs;
         const p = clamp(inRound / chantMs), bend = isFinal ? 1.25 : round.bend, isLooking = !isFinal && inRound > chantMs;
         const scanMs = inRound - chantMs - this.TURN_MS, caughtMs = scanMs - this.SCAN_MS;
-        const move = smooth(elapsed / (INTRO_MS - 300)), isOut = GameKit.isOut(isRevealed, revealedMs);
+        const isOut = GameKit.isOut(isRevealed, revealedMs);
 
         return GameKit.frame(ctx, w, h, '#c9b27c', () => {
           ctx.fillStyle = '#8fc1de';
@@ -83,31 +84,32 @@ const FreezeGame = {
             ctx.fill();
           }
 
-          const progress = seat => mix(steps[k][seat], steps[k + 1][seat], isFinal && seat !== plan.winner
+          // 처음 선 자리(참가자 순서)를 지키도록, 몇째 줄에서 출발했는지에 맞춰 나아간 정도를 옮긴다. 마지막에는 모두 술래 앞까지 간다.
+          const stepAt = (i, seat) => steps[i][seat] + (i <= rounds.length ? (people[seat].row - people[personAt[seat]].row) * 0.16 : 0);
+          const progress = seat => mix(stepAt(k, seat), stepAt(k + 1, seat), isFinal && seat !== plan.winner
             ? Math.min(1, p * 1.02) ** bend : p ** bend);
           const place = seat => {
             const at = progress(seat), size = base * mix(1, 0.78, clamp(at));
             // 마지막에는 술래가 있는 가운데로 모인다.
-            const order = finalists.indexOf(seat), lane = 0.5 + (order - (finalists.length - 1) / 2) * 0.3, isTouching = seat === plan.winner ? smooth((p - 0.8) / 0.2) : 0;
+            const order = finalLine.indexOf(seat), lane = 0.5 + (order - (finalists.length - 1) / 2) * 0.3, isTouching = seat === plan.winner ? smooth((p - 0.8) / 0.2) : 0;
             const goal = mix(lane, 0.5 + (lane <= 0.5 ? -0.06 : 0.06), isTouching);
-            const x = mix(0.05 + people[seat].slot * 0.9, goal, isFinal ? smooth(p * 1.6) : 0);
+            const x = mix(0.05 + people[personAt[seat]].slot * 0.9, goal, isFinal ? smooth(p * 1.6) : 0);
             return { x: x * w, y: mix(startY, goalY, at), size };
           };
           const spots = seats.filter(seat => caughtAt[seat] < 0 || caughtAt[seat] >= k).map(seat => {
-            const person = personAt[seat], to = place(seat), from = elapsed < INTRO_MS ? place(person) : to;
+            const person = personAt[seat], spot = place(seat);
             const out = !isFinal && caughtAt[seat] === k ? clamp((caughtMs - 100 - round.caught.indexOf(seat) / round.caught.length * 350) / 500) : 0;
-            return { seat, person, x: mix(from.x, to.x, move), y: mix(from.y, to.y, move), size: to.size, out, isLeft: to.x < from.x };
+            return { seat, person, ...spot, out };
           }).sort((a, b) => a.y - b.y);
           const isGone = person => isOut && person === winner;
-          for (const { person, x, y, size, out, seat, isLeft } of spots) {
+          for (const { person, x, y, size, out, seat } of spots) {
             if (isGone(person) || out >= 1) continue;
-            const isWalking = (elapsed > 0 && elapsed < INTRO_MS) || (t > 0 && !isLooking && t < finishMs);
+            const isWalking = t > 0 && !isLooking && t < finishMs;
             // 돌아보는 동안에는 모두 아슬아슬하게 떨고, 누가 걸릴지는 티 나지 않는다.
             const shake = isLooking && caughtMs < 0 ? Math.sin(shownMs / 22 + seat * 2) * size * 0.012 : 0;
             ctx.save();
             ctx.globalAlpha = 1 - out;
             ctx.translate(x + shake, y + out * size * 0.3);
-            if (elapsed < INTRO_MS && isLeft) ctx.scale(-1, 1);
             ctx.rotate(smooth(out * 1.6) * 1.5);
             GameTools.person(ctx, 0, 0, size, out > 0 ? '#ff5a46' : GameKit.color(person), isWalking || t === 0 ? seat + shownMs / 80 : seat, isWalking || (isLooking && out === 0) ? 'run' : t >= finishMs && person === winner ? 'cheer' : 'ready', Math.max(1, size * 0.02));
             ctx.restore();
@@ -131,8 +133,8 @@ const FreezeGame = {
               if (text.trim()) GameTools.tag(ctx, text, w / 2, textY, big, w, true);
             }
           }
-          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed);
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
         });
@@ -145,6 +147,6 @@ GAMES.freeze = {
   title: '무궁화 꽃',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.START_MS + FreezeGame.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  durationMs: (count, seed) => GameTools.COUNTDOWN_MS + FreezeGame.plan(count, seed).finishMs + GameKit.OUTRO_MS,
   create: game => FreezeGame.create(game)
 };

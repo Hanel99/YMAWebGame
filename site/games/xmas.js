@@ -7,8 +7,15 @@ const Xmas = {
   RED: '#d8402f', GREEN: '#2f8f55', GOLD: '#f4b942', SNOW: '#eef5fa', COAL: '#2a2f38',
   GIFTS: ['#d8402f', '#2f8f55', '#3f7fc4', '#a45bc0', '#e08a2e'],
 
+  // 참가자는 처음 선 자리에서 그대로 시작한다. 자리에 따라 승부가 달라지는 게임만 isMoved로 자리를 옮긴다.
+  //   isMoved: 참가자 순서로 서 있다가 제 자리로 간다(s.move가 0에서 1이 된다). 아니면 s.move는 늘 1이다
+  //   isCounted: 다 같이 출발해 겨루는 게임. 3 2 1 Start!를 보여 준다
+  //   isRing: 둥글게 도는 게임. 이웃한 순서를 지키려고 자리를 섞지 않고 돌려서 맞춘다
+  //   prepare({ plan, count, random, personOf, seatOf, winner }): 누가 어느 자리인지 알아야 정할 수 있는 것을 plan에 더한다.
+  //     시작하기 전(winner가 없을 때)에도 불리므로, 그때 보이는 것은 winner에 따라 달라지지 않아야 한다
   // isHeld: 마지막에 공개를 기다리는 게임. 혼자면 겨룰 상대가 없어 기다리지 않는다
-  game({ title, isHeld = false, plan, draw }) {
+  game({ title, isHeld = false, isMoved = false, isCounted = false, isRing = false, prepare, plan, draw }) {
+    const startMs = () => (isMoved ? GameKit.INTRO_MS : 0) + (isCounted ? GameTools.COUNTDOWN_MS : GameKit.LEAD_MS);
     const planOf = GameKit.memo((count, seed) => {
       const made = { openMs: 0, ...plan(count, GameTools.random(seed)) };
       return count < 2 || !isHeld ? { ...made, finishMs: made.finishMs + made.openMs, openMs: 0 } : made;
@@ -18,20 +25,23 @@ const Xmas = {
       isXmas: true,
       autoReveal: isHeld ? count => count < 2 : true,
       revealMs: (count, seed) => { const { openMs } = planOf(count, seed); return openMs ? openMs + 1500 : GameKit.REVEAL_MS; },
-      durationMs: (count, seed) => { const { finishMs, openMs } = planOf(count, seed); return GameKit.START_MS + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
+      durationMs: (count, seed) => { const { finishMs, openMs } = planOf(count, seed); return startMs() + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
       create: ({ participants, winner, seed }) => {
-        const count = participants.length, made = planOf(count, seed), { finishMs, openMs } = made;
-        const personAt = GameKit.seat(count, seed, winner, made.winner);
+        const count = participants.length, base = planOf(count, seed), { finishMs, openMs } = base, START_MS = startMs();
+        const personAt = !isRing ? GameKit.seat(count, seed, winner, base.winner) : participants.map((_, seat) => (seat + (winner === undefined ? 0 : winner - base.winner + count)) % count);
+        const personOf = seat => personAt[seat], inOrder = seats => [...seats].sort((a, b) => personAt[a] - personAt[b]);
+        const made = prepare ? { ...base, ...prepare({ plan: base, count, random: GameTools.random(seed ^ 0x6a09e667), personOf, seatOf: person => personAt.indexOf(person), winner }) } : base;
+        const stages = made.stages?.map(({ at, seats }) => ({ at, seats: inOrder(seats) }));   // 남은 사람끼리는 늘 참가자 순서로 선다
         return {
           draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-            const played = Math.max(0, elapsed - GameKit.START_MS), t = openMs ? Math.min(played, finishMs) + (isRevealed ? Math.min(revealedMs, openMs) : 0) : played;
+            const played = Math.max(0, elapsed - START_MS), t = openMs ? Math.min(played, finishMs) + (isRevealed ? Math.min(revealedMs, openMs) : 0) : played;
             const isWaiting = openMs > 0 && !isRevealed && played >= finishMs, outMs = Math.max(0, revealedMs - openMs), isOut = GameKit.isOut(isRevealed, outMs);
             let from = { x: w / 2, ground: h * 0.7, size: h * 0.1 };
             const s = {
-              ctx, w, h, t, count, elapsed, isWaiting, plan: made, move: GameKit.smooth(elapsed / (GameKit.INTRO_MS - 200)),
+              ctx, w, h, t, count, elapsed, isWaiting, plan: made, startMs: START_MS, isStarted: winner !== undefined, move: isMoved ? GameKit.smooth(elapsed / (GameKit.INTRO_MS - 200)) : 1,
               shown: isWaiting ? performance.now() : elapsed + (isRevealed ? revealedMs : 0),
               isDone: t >= finishMs + openMs,
-              personOf: seat => personAt[seat],
+              personOf, inOrder,
               name: seat => participants[personAt[seat]].name,
               color: seat => GameKit.color(personAt[seat]),
               isGone: seat => isOut && personAt[seat] === winner,
@@ -51,12 +61,12 @@ const Xmas = {
                 Xmas.hat(ctx, size, pose === 'run' ? stride : null);
                 ctx.restore();
               },
-              // 처음 섰던 자리(참가자 순서)에서 제 자리로 간다. layout(i, n) → { x, y, size }
-              place: (seat, layout) => s.blend(layout(personAt[seat], count), layout(seat, count), s.move),
+              // 처음부터 끝까지 서 있는 자리(참가자 순서). layout(i, n) → { x, y, size }
+              place: (seat, layout) => layout(personAt[seat], count),
               blend: (a, b, p) => ({ x: GameKit.mix(a.x, b.x, p), y: GameKit.mix(a.y, b.y, p), size: GameKit.mix(a.size, b.size, p) }),
               // 탈락으로 자리가 비면 남은 사람끼리 다시 모인다. → [{ seat, x, y, size, outMs: 탈락한 뒤 지난 시간(전이면 음수) }]
               slots: layout => {
-                const k = Math.max(0, made.stages.findLastIndex(({ at }) => t >= at)), { at, seats } = made.stages[k], before = made.stages[k - 1]?.seats;
+                const k = Math.max(0, stages.findLastIndex(({ at }) => t >= at)), { at, seats } = stages[k], before = stages[k - 1]?.seats;
                 return seats.map((seat, i) => ({
                   seat, outMs: t - made.outAt[seat],
                   ...(before ? s.blend(layout(before.indexOf(seat), before.length), layout(i, seats.length), GameKit.smooth((t - at) / 500)) : s.place(seat, layout))
@@ -69,7 +79,7 @@ const Xmas = {
               draw(s);
               ctx.restore();
               ctx.globalAlpha = 1;
-              GameTools.countdown(ctx, 0, 0, w, h, elapsed - GameKit.INTRO_MS);
+              if (isCounted && winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - (isMoved ? GameKit.INTRO_MS : 0));
               if (winner === undefined) return undefined;
               return GameKit.finale(ctx, w, h, {
                 ms: openMs ? (outMs > 0 ? 300 : 0) : t - finishMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from,

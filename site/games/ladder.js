@@ -7,12 +7,12 @@ const CandyLadder = {
   SHAPE: 0.92,      // 사다리 한 벌의 가로/세로 비율. 화면이 넓어도 납작해지지 않고 PC와 모바일에서 같은 모양이다
 
   // rungs[줄] = 가로대가 이어 주는 왼쪽 기둥들. 같은 기둥 사이에 잇달아 놓지 않아 촘촘하게 뭉치지 않는다
-  build(seats, random) {
+  // 이길 자리(winner)를 따라 내려가면 닿는 곳에 선물을 둔다.
+  build(seats, winner, random) {
     const n = seats.length, rungs = [];
     for (let r = 0; r < this.ROWS; r++) { const row = []; for (let c = 0; c < n - 1; c++) if (row.at(-1) !== c - 1 && !rungs[r - 1]?.includes(c) && random() < 0.58) row.push(c); rungs.push(row); }
-    const ends = seats.map((_, i) => rungs.reduce((c, row) => row.includes(c) ? c + 1 : row.includes(c - 1) ? c - 1 : c, i));
-    const target = Math.floor(random() * n);
-    return { seats, rungs, target, winner: seats[ends.indexOf(target)] };
+    const target = rungs.reduce((c, row) => row.includes(c) ? c + 1 : row.includes(c - 1) ? c - 1 : c, seats.indexOf(winner));
+    return { seats, rungs, target, winner };
   },
 
   // 조마다 그릴 칸. 비율(SHAPE)을 지키면서 가장 크게 그릴 수 있는 줄 수를 고른다. (x, y)는 칸의 가운데
@@ -45,18 +45,24 @@ const CandyLadder = {
 GAMES.ladder = Xmas.game({
   title: '사탕 사다리',
   isHeld: true,
-  plan: (count, random) => {
-    const { GATHER_MS, RUN_MS, END_MS, FINAL_MS, OPEN_MS } = CandyLadder, all = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), rounds = [];
-    let seats = all, at = 0;
+  plan: count => {
+    const { GATHER_MS, RUN_MS, END_MS, FINAL_MS, OPEN_MS } = CandyLadder, finalAt = count > 8 ? GATHER_MS + RUN_MS + END_MS : 0;
+    return { winner: 0, finalAt, finishMs: finalAt + GATHER_MS + FINAL_MS, openMs: OPEN_MS };
+  },
+  // 참가자 순서대로 기둥에 서므로 자리를 옮길 필요가 없다. 가로대는 당첨자와 상관없이 정해지고, 선물의 자리만 당첨자를 따른다.
+  prepare: ({ plan, count, random, seatOf, winner }) => {
+    const all = Array.from({ length: count }, (_, person) => seatOf(person)), best = seatOf(winner ?? 0), rounds = [];
+    let seats = all;
     if (count > 8) {
-      const groups = Math.ceil(count / 7), ladders = Array.from({ length: groups }, (_, g) => CandyLadder.build(all.filter((_, i) => i % groups === g), random));
-      rounds.push({ at, ladders, runMs: RUN_MS });
-      at += GATHER_MS + RUN_MS + END_MS;
-      seats = ladders.map(({ winner }) => winner);
+      const groups = Math.ceil(count / 7), ladders = Array.from({ length: groups }, (_, g) => {
+        const group = all.filter((_, i) => Math.floor(i * groups / count) === g), lucky = group[Math.floor(random() * group.length)];
+        return CandyLadder.build(group, group.includes(best) ? best : lucky, random);
+      });
+      rounds.push({ at: 0, ladders, runMs: CandyLadder.RUN_MS });
+      seats = ladders.map(one => one.winner);
     }
-    const final = CandyLadder.build(seats, random);
-    rounds.push({ at, ladders: [final], runMs: FINAL_MS, isFinal: true });
-    return { rounds, winner: final.winner, finishMs: at + GATHER_MS + FINAL_MS, openMs: OPEN_MS };
+    rounds.push({ at: plan.finalAt, ladders: [CandyLadder.build(seats, best, random)], runMs: CandyLadder.FINAL_MS, isFinal: true });
+    return { rounds };
   },
 
   draw(s) {
@@ -81,7 +87,8 @@ GAMES.ladder = Xmas.game({
       for (let c = 0; c < k; c++) candy(X(c), y0, X(c), y1);
       ladder.rungs.forEach((row, r) => { for (const c of row) candy(X(c), Y((r + 1) / (CandyLadder.ROWS + 1)), X(c + 1), Y((r + 1) / (CandyLadder.ROWS + 1))); });
       const item = Math.min(gap * 0.75, tile.h * 0.12);
-      for (let c = 0; c < k; c++) c === ladder.target ? Xmas.gift(ctx, X(c), y1 + item * 0.55, item, Xmas.RED) : Xmas.coal(ctx, X(c), y1 + item * 0.5, item * 0.4);
+      // 선물의 자리는 시작하면 나타난다.
+      for (let c = 0; c < k; c++) if (!s.isStarted) GameTools.text(ctx, '?', X(c), y1 + item * 0.55, item * 0.9, '#ffd84d'); else c === ladder.target ? Xmas.gift(ctx, X(c), y1 + item * 0.55, item, Xmas.RED) : Xmas.coal(ctx, X(c), y1 + item * 0.5, item * 0.4);
 
       const walks = ladder.seats.map((seat, i) => ({ seat, i, points: CandyLadder.walk(ladder, i, p) }));
       for (const { seat, points } of walks) {
@@ -94,7 +101,7 @@ GAMES.ladder = Xmas.game({
         ctx.stroke();
         ctx.globalAlpha = 1;
       }
-      const near = plan.rounds.length > 1 && isFinal ? GameKit.smooth((t - round.at) / 700) : s.move;
+      const near = plan.rounds.length > 1 && isFinal ? GameKit.smooth((t - round.at) / 700) : 1;
       for (const { seat, i, points } of walks) {
         const [c, v] = points.at(-1), isWin = seat === ladder.winner, x = X(c), y = Y(v) + size * 0.12, isMoving = p > 0 && p < 1 && !s.isWaiting;
         const lost = isEnd && !isWin;

@@ -80,6 +80,7 @@ const IceCurling = {
 
 GAMES.curling = Xmas.game({
   title: '얼음 호수 컬링',
+  isMoved: true,
   plan: (count, random) => Xmas.best(16, () => IceCurling.run(count, random)),
 
   draw(s) {

@@ -26,7 +26,7 @@ GAMES.exchange = Xmas.game({
     if (!round) { const size = h * 0.22, lid = GameKit.smooth((t - 2000) / 400); s.person(0, w / 2, h * 0.85, size, { pose: s.isDone ? 'cheer' : 'ready' }); Xmas.gift(ctx, w / 2 + size * 0.45, h * 0.8, size * 0.4, Xmas.RED, lid); s.tag(0, w / 2, h * 0.89, 18, true); return; }
     const inRound = t - round.at, n = round.seats.length, beat = Math.max(0, Math.min(round.beats, (inRound - EXCHANGE.GATHER_MS) / EXCHANGE.BEAT_MS)), step = Math.floor(beat) + GameKit.smooth((beat % 1) / 0.6), isStop = beat >= round.beats;
     const openMs = round.isLast ? t - plan.finishMs - 1000 : inRound - EXCHANGE.GATHER_MS - round.beats * EXCHANGE.BEAT_MS - 450, near = GameKit.smooth(inRound / (EXCHANGE.GATHER_MS - 150));
-    const place = (i, m) => Xmas.ring(w, h, i / m, m), people = round.seats.map((seat, i) => ({ seat, i, ...(prev ? s.blend(place(prev.seats.indexOf(seat), prev.seats.length), place(i, n), near) : s.place(seat, place)) })).sort((a, b) => a.y - b.y);
+    const place = (i, m) => Xmas.ring(w, h, i / m, m), before = prev && s.inOrder(prev.seats), people = s.inOrder(round.seats).map((seat, i) => ({ seat, i, ...(before ? s.blend(place(before.indexOf(seat), before.length), place(i, n), near) : place(i, n)) })).sort((a, b) => a.y - b.y);
     for (const { seat, i, x, y, size } of people) {
       const isOut = round.out.includes(seat) && openMs > 0, isWin = round.isLast && !round.out.includes(seat) && openMs > 0, alpha = isOut && !round.isLast ? GameKit.clamp(1 - (openMs - 750) / 450) : 1;
       s.person(seat, x, y, size, { pose: isWin ? 'cheer' : 'ready', alpha, color: isOut ? '#5c6672' : undefined });

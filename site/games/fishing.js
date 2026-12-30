@@ -69,12 +69,12 @@ const FishingCup = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { catches, bySeat } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { clamp, smooth } = GameKit, START_MS = GameTools.COUNTDOWN_MS;
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
         const t = Math.max(0, elapsed - START_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0), isOver = t >= this.RUN_MS;
-        const move = smooth(elapsed / (INTRO_MS - 200)), isOut = GameKit.isOut(isRevealed, revealedMs);
+        const isOut = GameKit.isOut(isRevealed, revealedMs);
         const bestOf = seat => bySeat[seat].reduce((best, fish) => fish.at <= t && fish.size > best ? fish.size : best, 0);
         const ranking = bySeat.map((_, seat) => ({ seat, best: bestOf(seat) })).filter(({ best }) => best > 0).sort((a, b) => b.best - a.best || a.seat - b.seat);
 
@@ -90,9 +90,9 @@ const FishingCup = {
           }
           const place = i => { const s = GameKit.grid(i, count, areaW - 8, h * 0.85, 1); return { x: 4 + s.x, y: h * 0.13 + s.y, size: Math.min(s.w * 0.62, s.h * 0.58, h * 0.24) }; };
           const spots = bySeat.map((list, seat) => {
-            const person = personAt[seat], to = place(seat), from = elapsed < INTRO_MS ? place(person) : to, sway = Math.sin(shownMs / 500 + seat * 1.7) * to.size * 0.03;
+            const person = personAt[seat], spot = place(person), sway = Math.sin(shownMs / 500 + person * 1.7) * spot.size * 0.03;
             const last = list.findLast(fish => fish.at <= t), next = list.find(fish => fish.at > t);
-            return { seat, person, x: mix(from.x, to.x, move), y: mix(from.y, to.y, move) + sway, size: to.size,
+            return { seat, person, x: spot.x, y: spot.y + sway, size: spot.size,
               caught: last && (t - last.at < this.SHOW_MS) ? last : null, caughtMs: last ? t - last.at : 0, fight: next && next.at - t < this.FIGHT_MS ? 1 - (next.at - t) / this.FIGHT_MS : 0 };
           });
           const isGone = person => isOut && person === winner;
@@ -168,8 +168,8 @@ const FishingCup = {
             const [, kind] = this.KINDS.find(([limit]) => news.size / 10 < limit);
             GameKit.pop(ctx, areaW, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} 1등!`, Math.min(w, h) * 0.065, t - news.at, 1700);
           }
-          GameTools.countdown(ctx, 0, 0, areaW, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
+          GameTools.countdown(ctx, 0, 0, areaW, h, elapsed);
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: t - this.RUN_MS, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y + at.size * 0.24, size: at.size * 0.72 },
             carry: big => { this.drawFish(ctx, 0, -big * 1.24, big * 0.8, plan.top.size); GameTools.text(ctx, this.cm(plan.top.size), -big * 0.01, -big * 1.235, big * 0.1, '#fff'); } });
@@ -183,6 +183,6 @@ GAMES.fishing = {
   title: '낚시 대회',
   autoReveal: true,
   revealMs: GameKit.REVEAL_MS,
-  durationMs: () => GameKit.START_MS + FishingCup.RUN_MS + GameKit.OUTRO_MS,
+  durationMs: () => GameTools.COUNTDOWN_MS + FishingCup.RUN_MS + GameKit.OUTRO_MS,
   create: game => FishingCup.create(game)
 };

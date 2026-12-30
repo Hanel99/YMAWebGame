@@ -8,7 +8,7 @@ const RpsCup = {
   plan: GameKit.memo((count, seed) => {
     const random = GameTools.random(seed), rounds = [];
     let isHeld = false;   // 1 대 1이 되어 마지막 승부를 남겨 두고 기다리는 판인지
-    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - RpsCup.MOVE_MS;   // 첫 판은 출발 신호 전에 이미 자리를 잡았다
+    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 150 - RpsCup.MOVE_MS;   // 첫 판은 시작하기 전에 이미 자리를 잡았다
     // 한 번 낸 결과. win: 이긴 쪽(0, 1), 비기면 -1. hands: 두 사람이 낸 것
     const throwOf = win => {
       const hand = Math.floor(random() * 3), beats = (hand + 1) % 3;
@@ -43,7 +43,7 @@ const RpsCup = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs, isHeld } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit, START_MS = INTRO_MS + GameKit.LEAD_MS;   // 대진대로 자리를 잡으면 바로 겨룬다
     const order = rounds.length ? rounds[0].matches.flatMap(({ seats }) => seats) : [0];   // 첫 판에서 선 차례
     const TURN_MS = this.SHAKE_MS + this.SHOW_MS;
 
@@ -94,8 +94,8 @@ const RpsCup = {
             const person = personAt[seat];
             if (!round) { spots.push({ seat, person, x: w / 2, y: h * 0.75, size: h * 0.35, nameW: w * 0.8, alpha: 1 }); continue; }
             const to = slotIn(round, seat);
-            const from = k > 0 ? slotIn(rounds[k - 1], seat) : slotIn(round, winner === undefined ? seat : order[person]);
-            const near = k > 0 ? smooth(inRound / (this.MOVE_MS - 150)) : winner === undefined ? 1 : smooth(elapsed / (INTRO_MS - 200));
+            const from = k > 0 ? slotIn(rounds[k - 1], seat) : slotIn(round, order[person]);
+            const near = k > 0 ? smooth(inRound / (this.MOVE_MS - 150)) : winner === undefined ? 0 : smooth(elapsed / (INTRO_MS - 200));
             const shown = !to.isAlone && playMs >= 0 ? to.match.throws.slice(0, turn + (turnMs >= this.SHAKE_MS ? 1 : 0)) : [];
             const need = round.isFinal ? 2 : 1, wins = shown.filter(({ win }) => win === to.side).length, losses = shown.filter(({ win }) => win === 1 - to.side).length;
             const isWon = wins >= need, isLost = losses >= need;
@@ -137,7 +137,6 @@ const RpsCup = {
             const chant = isShaking ? ['가위', '바위', '보!'].slice(0, 1 + Math.floor(turnMs / this.SHAKE_MS * 3)).join(' ') : '';
             GameTools.tag(ctx, isWaiting ? '마지막 승부!' : chant || name, w / 2, titleH / 2 + 2, Math.min(titleH * 0.62, w * 0.09), w, true);
           }
-          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: wonMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
@@ -151,6 +150,6 @@ GAMES.rps = {
   title: '가위바위보',
   autoReveal: (count, seed) => !RpsCup.plan(count, seed).isHeld,
   revealMs: (count, seed) => RpsCup.plan(count, seed).isHeld ? RpsCup.SHAKE_MS + RpsCup.SHOW_MS + RpsCup.CHEER_MS + 1500 : GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.START_MS + RpsCup.plan(count, seed).finishMs + (RpsCup.plan(count, seed).isHeld ? 0 : GameKit.OUTRO_MS),
+  durationMs: (count, seed) => GameKit.INTRO_MS + GameKit.LEAD_MS + RpsCup.plan(count, seed).finishMs + (RpsCup.plan(count, seed).isHeld ? 0 : GameKit.OUTRO_MS),
   create: game => RpsCup.create(game)
 };

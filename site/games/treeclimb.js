@@ -3,6 +3,7 @@ const CLIMB = { STEPS: 38, STEP_MS: 500 };
 
 Xmas.scenes.treeclimb = Xmas.game({
   title: '트리 꼭대기 별',
+  isCounted: true,
   plan: (count, random) => ({ ...Xmas.course(count, random, { steps: CLIMB.STEPS, fall: 0.075, back: 0.9 }), finishMs: CLIMB.STEPS * CLIMB.STEP_MS }),
 
   draw(s) {
@@ -25,7 +26,7 @@ Xmas.scenes.treeclimb = Xmas.game({
     if (!s.isGone(plan.winner)) { GameTools.light(ctx, w / 2, top - starR * 0.4, starR * 2.6, 0.05, 0.6); Xmas.star(ctx, w / 2, top - starR * 0.4, starR, '#ffd84d', Math.sin(shown / 500) * 0.12); }
 
     const size = Math.min(h * 0.13, w * 0.12, Math.sqrt(w * h / (count + 4)) * 0.4), list = plan.at.map((at, seat) => {
-      const p = Xmas.along(at, step), lane = i => count > 1 ? (i + 0.5) / count * 2 - 1 : 0, side = GameKit.mix(lane(s.personOf(seat)), lane(seat), s.move);
+      const p = Xmas.along(at, step), side = count > 1 ? (s.personOf(seat) + 0.5) / count * 2 - 1 : 0;
       return { seat, p, x: w / 2 + side * half * (0.05 + 0.95 * (1 - p)) * 0.92, y: GameKit.mix(ground + size * 0.25, top + size * 0.75, p), fallK: plan.falls[seat].findLast(k => k - 1 <= step) };
     }), lead = list.reduce((a, b) => b.p > a.p ? b : a);
     list.sort((a, b) => a.p - b.p);

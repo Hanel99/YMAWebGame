@@ -37,18 +37,14 @@ GAMES.dig = Xmas.game({
   title: '눈밭 보물찾기',
   isHeld: true,
   plan: (count, random) => {
-    const rounds = [], where = [];   // where[자리] = 지금 서 있는 곳
-    for (let i = 0; i < count; i++) where.push(DIG.spot(random, where));
+    const rounds = [];
     let seats = Array.from({ length: count }, (_, i) => i), at = 0;
     for (;;) {
-      const n = seats.length, isLast = n <= 4, keep = isLast ? n : Math.max(n <= 8 ? 3 : 4, Math.round(n * 0.5)), found = isLast ? seats : GameKit.shuffle([...seats], random).slice(0, keep), spots = [];
-      // 몇 명 안 남으면 한쪽에 몰리지 않게 눈밭 전체에서 찾는다.
+      const n = seats.length, isLast = n <= 4, keep = isLast ? n : Math.max(n <= 8 ? 3 : 4, Math.round(n * 0.5)), found = isLast ? seats : GameKit.shuffle([...seats], random).slice(0, keep);
       // 저마다 다른 때에 자리를 찾고 파는 시간도 다르다. 마지막 눈밭에서는 모두 상자를 찾는다.
       const digs = seats.map(seat => {
-        const spot = DIG.spot(random, spots, n > 8 ? where[seat] : null), foundAt = 1300 + random() * 2300, legs = DIG.wander(random, where[seat], spot, foundAt), digAt = foundAt + DIG.NOTICE_MS;
-        spots.push(spot);
-        where[seat] = spot;
-        return { seat, legs, foundAt, digAt, doneAt: digAt + 900 + random() * 900, junk: Math.floor(random() * DIG.JUNK.length) };
+        const foundAt = 1300 + random() * 2300, digAt = foundAt + DIG.NOTICE_MS;
+        return { seat, foundAt, digAt, doneAt: digAt + 900 + random() * 900, junk: Math.floor(random() * DIG.JUNK.length) };
       });
       const doneAt = Math.max(...digs.map(dig => dig.doneAt));
       rounds.push({ at, seats, found, isLast, digs, doneAt });
@@ -59,6 +55,24 @@ GAMES.dig = Xmas.game({
     return { rounds, winner: seats[Math.floor(random() * seats.length)], finishMs: at + 400, openMs: 2600 };
   },
 
+  // 처음 흩어져 있던 자리에서부터 저마다 돌아다닐 길을 정한다.
+  prepare: ({ plan, count, random, personOf }) => {
+    const first = [];
+    for (let i = 0; i < count; i++) first.push(DIG.spot(random, first));
+    const where = first.map((_, seat) => first[personOf(seat)]);   // where[자리] = 지금 서 있는 곳
+    return { rounds: plan.rounds.map(round => {
+      const spots = [];
+      // 몇 명 안 남으면 한쪽에 몰리지 않게 눈밭 전체에서 찾는다.
+      const digs = round.digs.map(dig => {
+        const from = where[dig.seat], spot = DIG.spot(random, spots, round.seats.length > 8 ? from : null);
+        spots.push(spot);
+        where[dig.seat] = spot;
+        return { ...dig, legs: DIG.wander(random, from, spot, dig.foundAt) };
+      });
+      return { ...round, digs };
+    }) };
+  },
+
   draw(s) {
     const { ctx, w, h, t, shown, plan, count } = s, k = plan.rounds.findLastIndex(({ at }) => t >= at), round = plan.rounds[k], inRound = t - round.at, n = round.seats.length;
     Xmas.plain(ctx, w, h, k + 3);
@@ -67,11 +81,8 @@ GAMES.dig = Xmas.game({
     const sizeOf = m => layout(0, m).size * 0.85, size = before ? GameKit.mix(sizeOf(before.seats.length), sizeOf(n), GameKit.smooth(inRound / 800)) : sizeOf(n);
     const left = size * 0.55, right = w - size * 0.85, top = h * 0.13 + size, bottom = h * 0.965 - Xmas.label(size) * 1.2;
     const all = round.digs.map((dig, i) => {
-      const spot = DIG.walk(dig.legs, inRound), one = { ...dig, i, isMoving: spot.isMoving && t > 0, isLeft: spot.isLeft, x: GameKit.mix(left, right, spot.x), ground: GameKit.mix(top, bottom, spot.y), tall: size };
-      if (before || s.move >= 1) return one;
-      // 참가자 순서로 서 있다가 눈밭으로 흩어진다.
-      const g = layout(s.personOf(dig.seat), count), to = s.blend({ x: g.x, y: g.y + g.size * 0.5, size: g.size * 0.85 }, { x: one.x, y: one.ground, size }, s.move);
-      return { ...one, x: to.x, ground: to.y, tall: to.size, isMoving: s.elapsed > 0, isLeft: one.x < g.x };
+      const spot = DIG.walk(dig.legs, inRound);
+      return { ...dig, i, isMoving: spot.isMoving && t > 0, isLeft: spot.isLeft, x: GameKit.mix(left, right, spot.x), ground: GameKit.mix(top, bottom, spot.y), tall: size };
     }).sort((a, b) => a.ground - b.ground);
     // 구덩이는 돌아다니는 사람들 아래에 깔린다.
     for (const { x, ground, digAt, doneAt } of all) {

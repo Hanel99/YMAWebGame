@@ -1,6 +1,7 @@
 // 폭죽 로켓. 저마다 로켓을 타고 솟아오른다. 연료가 떨어지면 떨어지고, 끝까지 남은 한 명이 별에 닿는다.
 Xmas.scenes.rocket = Xmas.game({
   title: '폭죽 로켓',
+  isCounted: true,
   plan: (count, random) => { const made = Xmas.knockout(count, random, { pace: 3500 }); return { ...made, finishMs: made.finishMs + 2200 }; },
 
   draw(s) {
