@@ -1,6 +1,7 @@
 // 로또 추첨 게임. 누구 공인지는 시작 후 3초에 걸쳐 가려진다.
 // 실제 공기 혼합식 추첨기처럼, 바람으로 섞다가 위쪽 구멍이 열리면 공 하나가 관으로 빨려 올라가 붙잡힌다.
-// 그 순간 바람이 꺼져 나머지는 가라앉고, 뽑힌 공은 투명한 관을 타고 내려와 받침대로 굴러 나온다.
+// 그 순간 바람이 꺼져 나머지는 가라앉고, 그동안 뽑힌 공은 투명한 관을 타고 내려와 뽑기 캡슐이 되어 받침대로 굴러 나온다.
+// 공개하면 캡슐이 흔들리며 빛나다가 열리고, 당첨자가 튀어나온다.
 //
 // 새 추첨 게임을 추가하려면 이 파일처럼 GAMES에 등록하고 index.html, admin.html, test.html에 script를 추가한다.
 // 게임 선정 목록과 룰렛에는 저절로 들어간다.
@@ -8,8 +9,10 @@
 //   durationMs  시작부터 하나가 뽑힐 때까지의 시간. 판마다 다르면 durationMs(인원, seed) 함수로 만든다
 //   create({ participants, winner, seed })
 //     → { draw(ctx, 너비, 높이, 지난시간ms, 공개했는지, 공개한 뒤 지난시간ms) }
+//     공개한 뒤에는 draw가 당첨자의 머리 위 자리 { x, y }를 돌려준다. 거기에 당첨자의 한마디가 말풍선으로 나온다
 //   revealMs    (선택) 공개 연출의 길이. 이 시간이 지나야 문구와 당첨자 표에 결과가 나온다.
-//               지정하면 공개한 뒤에도 계속 그려지므로, 연출이 끝난 뒤의 움직임도 넣을 수 있다
+//               공개한 뒤에도 계속 그려지므로, 연출이 끝난 뒤의 움직임도 넣을 수 있다
+//   autoReveal  (선택) true면 게임이 끝나는 순간 관리자가 누르지 않아도 바로 공개한다
 // 당첨자(winner, 0부터)는 미리 정해져 온다. 게임은 그 결과로 끝나는 장면을 보여 주기만 한다.
 // 공개하기 전에는 누가 뽑혔는지 화면에 드러나지 않게 한다.
 // 모든 화면이 같은 장면을 보도록 Math.random 대신 GameTools.random(seed)를 쓴다.
@@ -18,17 +21,18 @@
 // 참가자가 확정되면 시작 전에도 지난시간 0으로 그려지며, 이때 winner는 아직 없다.
 GAMES.lottery = {
   title: '로또',
-  durationMs: 11500,
+  durationMs: 10200,
+  revealMs: 3600,
 
   create({ participants, winner, seed }) {
     const STEP_MS = 1000 / 60;
     const HIDE_END = 3000;
     const CATCH_START = 6000;  // 구멍이 열려 공 하나가 끌려가기 시작한다
     const MIX_END = 7000;      // 공이 구멍에 들어가고 바람이 꺼진다
-    const TOP = 7400;          // 관 꼭대기에 붙잡힌다
-    const GO_DOWN = 8900;      // 나머지가 잠잠해지면 내려오기 시작한다
-    const TUBE_END = 10100;    // 관을 빠져나온다
-    const EXIT_END = 11200;    // 받침대에 멈춘다
+    const TOP = 7500;          // 관 꼭대기에서 느려진다. 멈추지 않고 그대로 넘어간다
+    const TUBE_END = 8800;     // 나머지가 가라앉는 동안 관을 타고 내려와 빠져나온다
+    const EXIT_END = 9900;     // 받침대에 멈춘다
+    const BURST = 1900, LIGHT_END = 3600;   // 공개한 뒤 캡슐이 열리는 때, 빛이 다 사라지는 때
     const count = participants.length;
     // 통의 반지름을 1로 두고 계산한다. 인원이 많을수록 공이 작아진다.
     const r = Math.min(0.13, Math.sqrt(0.3 / Math.max(1, count)));
@@ -104,11 +108,34 @@ GAMES.lottery = {
       }
     }
 
+    // 뽑기 캡슐. open: 위아래로 벌어진 정도(0~1)
+    function capsule(ctx, x, y, radius, open = 0) {
+      for (const side of [1, -1]) {
+        ctx.save();
+        ctx.globalAlpha *= 1 - open * open;
+        ctx.translate(x - side * open * radius * 1.1, y + side * open * radius * 1.5);
+        ctx.rotate(side * open * -0.9);
+        ctx.beginPath();
+        ctx.arc(0, 0, radius, side > 0 ? 0 : Math.PI, side > 0 ? Math.PI : Math.PI * 2);
+        ctx.closePath();
+        ctx.fillStyle = side > 0 ? '#fff6dc' : '#ef8fb5';
+        ctx.fill();
+        ctx.lineJoin = 'round';
+        ctx.lineWidth = Math.max(2, radius * 0.07);
+        ctx.strokeStyle = GameTools.INK;
+        ctx.stroke();
+        ctx.restore();
+      }
+      if (open > 0) return;
+      GameTools.box(ctx, x - radius * 0.62, y - radius * 0.62, radius * 0.3, radius * 0.3, radius * 0.15, '#ffffffb0');
+      GameTools.tag(ctx, '?', x, y + radius * 0.04, radius * 1.05, Infinity);
+    }
+
     for (let i = 0; i < 240; i++) step(false); // 시작 전에는 바닥에 가라앉은 모습
     let simulated = 0;
 
     return {
-      draw(ctx, w, h, elapsed, isRevealed) {
+      draw(ctx, w, h, elapsed, isRevealed, revealedMs) {
         while (simulated + STEP_MS <= elapsed) {
           simulated += STEP_MS;
           step(simulated < MIX_END, simulated);
@@ -136,7 +163,7 @@ GAMES.lottery = {
           }
         };
         const total = path.slice(1).reduce((sum, [x, y], i) => sum + Math.hypot(x - path[i][0], y - path[i][1]), 0);
-        // 관 꼭대기 가로 부분의 한가운데에서 붙잡힌다.
+        // 관 꼭대기 가로 부분의 한가운데
         const holdAt = Math.abs(path[1][1] - path[0][1]) + bend * Math.PI / 2 + (side - cx - bend * 2) / 2;
 
         // 받침대
@@ -184,8 +211,8 @@ GAMES.lottery = {
 
         // 이름과 함께 색도 지운다. 색이 남으면 누구 공인지 짐작할 수 있기 때문이다.
         const hidden = Math.min(1, elapsed / HIDE_END);
-        // 뽑힌 공이 내려오기 직전에 남은 공들이 흐려진다.
-        const dim = clamp((elapsed - (GO_DOWN - 500)) / 500);
+        // 뽑힌 공이 내려오는 동안 남은 공들이 흐려진다.
+        const dim = clamp((elapsed - TOP) / (TUBE_END - TOP));
         const shown = balls.map((b, i) => ({ x: cx + b.x * R, y: cy + b.y * R, i }))
           .filter(({ i }) => !(i === winner && elapsed >= MIX_END));
         for (const { x, y, i } of shown) {
@@ -209,27 +236,56 @@ GAMES.lottery = {
         ctx.stroke();
 
         if (winner === undefined || elapsed < MIX_END) return;
-        // 뽑힌 공: 관을 타고 올라가 붙잡혔다가, 내려와 비탈을 구르며 커진다.
+        const area = { left: 0, top: 0, width: w, height: h };
+        if (isRevealed) {
+          // 캡슐이 받침대에서 가운데로 나오며 커지고, 흔들리다가 열리면 당첨자가 튀어나온다.
+          const out = clamp(revealedMs / 600), near = out * out * (3 - 2 * out);
+          const x = mix(trayX, w / 2, near), y = mix(trayY, h / 2, near), radius = mix(bigR, Math.min(h * 0.22, w * 0.28), near);
+          let head;
+          ctx.globalAlpha = 0.6 * near;
+          ctx.fillStyle = '#10202b';
+          ctx.fillRect(0, 0, w, h);
+          ctx.globalAlpha = 1;
+          GameTools.burst(ctx, w, h, revealedMs, {
+            x, y, size: radius * 2, burst: BURST, end: LIGHT_END,
+            item(isOpen, moveTo) {
+              if (!isOpen) { moveTo(); capsule(ctx, 0, 0, radius); return; }
+              const since = revealedMs - BURST, grow = clamp(since / 600);
+              if (since < 900) capsule(ctx, x, y, radius, Math.max(0.001, 1 - (1 - since / 900) ** 2));
+              head = GameTools.hero(ctx, area, {
+                name: participants[winner].name, color: GameTools.color(winner),
+                from: { x, ground: y + radius * 0.5, size: radius }, zoom: 1 - (1 - grow) ** 3, ms: since, shade: 0
+              });
+            }
+          });
+          return head;
+        }
+        // 뽑힌 공: 관을 타고 올라가 꼭대기에서 느려졌다가 스르륵 내려오고, 비탈을 구르며 커진다.
+        const down = total - holdAt, slow = 0.3;   // slow: 꼭대기를 넘는 빠르기 (내려오는 평균 빠르기에 대한 비율)
         let spot;
-        if (elapsed < GO_DOWN) {
-          const p = clamp((elapsed - MIX_END) / (TOP - MIX_END));
-          const settle = Math.max(0, 1 - (elapsed - TOP) / 700);
-          spot = { ...along(holdAt * (1 - (1 - p) ** 2) + (p < 1 ? 0 : Math.sin((elapsed - TOP) / 70) * small * 0.35 * settle)), radius: small };
+        if (elapsed < TOP) {
+          const seconds = TOP - MIX_END, p = (elapsed - MIX_END) / seconds, q = 1 - p;
+          const last = slow * down / (TUBE_END - TOP) * seconds;   // 꼭대기에서의 빠르기를 이어받게 한다
+          spot = { ...along(holdAt * (p * p * (3 - 2 * p) + 2 * p * q * q) - last * p * p * q), radius: small };
         } else if (elapsed < TUBE_END) {
-          const p = (elapsed - GO_DOWN) / (TUBE_END - GO_DOWN);
-          spot = { ...along(mix(holdAt, total, p * p)), radius: small };
+          const p = (elapsed - TOP) / (TUBE_END - TOP);
+          spot = { ...along(holdAt + down * (slow * p + (1 - slow) * p * p)), radius: small };
         } else {
           const p = clamp((elapsed - TUBE_END) / (EXIT_END - TUBE_END));
           spot = slopeAt(1 - (1 - p) ** 2);
         }
-        const isOut = elapsed >= TUBE_END;
-        ctx.beginPath();
-        ctx.arc(spot.x, spot.y, spot.radius + 2, 0, Math.PI * 2);
-        ctx.lineWidth = 3;
-        ctx.strokeStyle = '#ffd36b';
-        ctx.stroke();
-        GameTools.ball(ctx, spot.x, spot.y, spot.radius,
-          isRevealed ? GameTools.color(winner) : '#fff', isRevealed ? participants[winner].name : isOut ? '?' : '');
+        const change = clamp((elapsed - TUBE_END) / 350);   // 관을 빠져나오며 캡슐로 바뀌는 정도
+        if (change < 1) {
+          ctx.beginPath();
+          ctx.arc(spot.x, spot.y, spot.radius + 2, 0, Math.PI * 2);
+          ctx.lineWidth = 3;
+          ctx.strokeStyle = '#ffd36b';
+          ctx.stroke();
+          GameTools.ball(ctx, spot.x, spot.y, spot.radius, '#fff');
+        }
+        ctx.globalAlpha = change;
+        if (change > 0) capsule(ctx, spot.x, spot.y, spot.radius);
+        ctx.globalAlpha = 1;
       }
     };
   }

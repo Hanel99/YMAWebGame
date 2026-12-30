@@ -31,20 +31,31 @@ const GameTools = {
     ctx.fillText(text, x, y);
   },
 
-  // 닉네임을 상자 안에 가장 크게 들어가도록 최대 세 줄로 나눠 쓴다.
+  // 닉네임을 상자 안에 들어가는 가장 큰 크기로 쓴다. 한 줄이 기본이고, 긴 닉네임이 너무 작아질 때만 두 줄로 나눈다.
   name(ctx, name, x, y, maxW, maxH, color, maxSize = 40) {
-    let best = null;
-    const chars = [...name];
-    for (let lines = 1; lines <= Math.min(3, chars.length); lines++) {
-      const perLine = Math.ceil(chars.length / lines);
-      const parts = [];
-      for (let i = 0; i < chars.length; i += perLine) parts.push(chars.slice(i, i + perLine).join('').trim());
-      const size = Math.min(maxSize, maxH / parts.length / 1.15, maxW / Math.max(...parts.map(part => this.widthOf(ctx, part))));
-      if (!best || size > best.size * 1.05) best = { parts, size };
+    const fit = parts => ({ parts, size: Math.min(maxSize, maxH / parts.length / 1.15, maxW / Math.max(...parts.map(part => this.widthOf(ctx, part)))) });
+    let best = fit([name]);
+    if (this.widthOf(ctx, name) > this.SPLIT_EM) {
+      const half = fit(this.halves(ctx, name));
+      if (half.size > best.size * 1.25) best = half;
     }
     best.parts.forEach((part, i) => {
       this.text(ctx, part, x, y + (i - (best.parts.length - 1) / 2) * best.size * 1.15, best.size, color);
     });
+  },
+  SPLIT_EM: 5,   // 이보다 넓은(한글 여섯 자쯤) 닉네임만 두 줄로 나눈다
+
+  // 두 줄의 너비가 가장 비슷해지는 곳에서 나눈다. 띄어쓰기가 있으면 거기서 나눈다.
+  halves(ctx, name) {
+    const chars = [...name], spaces = chars.flatMap((c, i) => c === ' ' && i > 0 && i < chars.length - 1 ? [i] : []);
+    const cuts = spaces.length ? spaces : chars.slice(1).map((_, i) => i + 1);
+    let best = null;
+    for (const cut of cuts) {
+      const parts = [chars.slice(0, cut).join('').trim(), chars.slice(cut).join('').trim()];
+      const width = Math.max(...parts.map(part => this.widthOf(ctx, part)));
+      if (!best || width < best.width) best = { parts, width };
+    }
+    return best.parts;
   },
 
   // 그림 위에 겹쳐 쓰는 이름표. 길면 줄이고, 화면 밖으로 나가지 않게 당긴다.
@@ -107,7 +118,7 @@ const GameTools = {
       if (isRunning) this.limb(ctx, x, hipY, size * 0.21, leg * 0.9 + 0.15, leg * 0.9 - 0.35 - Math.max(0, -leg) * 0.9);
       else this.limb(ctx, x, hipY, size * 0.21, side * 0.18, side * 0.18);
       if (isRunning) this.limb(ctx, x + lean, neckY, size * 0.15, -leg * 0.9, -leg * 0.9 + 1.4);
-      else if (pose === 'cheer') this.limb(ctx, x, neckY, size * 0.16, side * 2.2, side * 2.8);
+      else if (pose === 'cheer') this.limb(ctx, x, neckY + size * 0.05, size * 0.19, side * 1.75, side * 2.75);
       else this.limb(ctx, x, neckY, size * 0.15, side * 0.35, side * 0.2);
     }
     ctx.beginPath();
@@ -116,6 +127,23 @@ const GameTools = {
     ctx.stroke();
     ctx.beginPath();
     ctx.arc(x + lean * 1.4, neckY - size * 0.13, size * 0.13, 0, Math.PI * 2);
+    ctx.fill();
+  },
+
+  // 'cheer'로 크게 그린 사람의 웃는 얼굴. 발밑이 (0, 0)이다
+  smile(ctx, size) {
+    const y = -size * 0.85, r = size * 0.13;
+    ctx.fillStyle = ctx.strokeStyle = this.INK;
+    ctx.lineWidth = Math.max(1.5, r * 0.16);
+    ctx.lineCap = 'round';
+    for (const side of [1, -1]) {
+      ctx.beginPath();
+      ctx.arc(side * r * 0.42, y - r * 0.05, r * 0.2, Math.PI * 1.1, Math.PI * 1.9);
+      ctx.stroke();
+    }
+    ctx.beginPath();
+    ctx.arc(0, y + r * 0.15, r * 0.45, 0, Math.PI);
+    ctx.closePath();
     ctx.fill();
   },
 
@@ -139,6 +167,195 @@ const GameTools = {
       ctx.fillRect(-size / 2, -size * 0.3 * Math.cos(p * 20 + phase), size, size * 0.6 * Math.cos(p * 20 + phase));
       ctx.restore();
     }
+  },
+
+  // 양쪽 아래에서 터져 오르는 폭죽. ms: 터진 뒤 지난 시간
+  popper(ctx, w, h, ms) {
+    const LAST = 2600;
+    if (ms <= 0 || ms >= LAST) return;
+    const random = this.random(91), t = ms / 1000;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, (LAST - ms) / 600);
+    for (let i = 0; i < 90; i++) {
+      const side = i % 2 ? 1 : -1, speed = 0.1 + random() * 0.75, up = 0.85 + random() * 0.95, size = 6 + random() * 7, spin = random() * 6;
+      const x = w / 2 + side * (w / 2 - speed * w * (1 - Math.exp(-1.6 * t)) / 1.1), y = h * (0.98 - up * t + 0.85 * t * t);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.rotate(spin + t * 7);
+      ctx.fillStyle = this.color(i >> 1);
+      ctx.fillRect(-size / 2, -size * 0.3, size, size * 0.6 * Math.cos(t * 12 + spin));
+      ctx.restore();
+    }
+    ctx.restore();
+  },
+
+  // ---------- 당첨자 발표 (여러 게임 공통) ----------
+  // 당첨자가 있던 자리(from)에서 가운데로 나오며 커지고, 폴짝폴짝 뛰며 좋아한다.
+  //   area: { left, top, width, height } 그릴 영역, zoom: 나온 정도(0~1), ms: 좋아하기 시작한 뒤 지난 시간
+  //   shade: 뒤를 어둡게 하는 정도, carry(size): 머리 위에 든 것을 그린다. 발밑이 (0, 0)이다
+  // 말풍선을 달 머리 위 자리 { x, y }를 돌려준다. 게임의 draw는 이것을 그대로 돌려주면 된다.
+  hero(ctx, area, { name, color, from, zoom, ms, shade = 0.6, carry = null }) {
+    const { left, top, width, height } = area;
+    const mix = (a, b) => a + (b - a) * zoom;
+    const { jump, sway } = this.joy(ms);
+    const size = mix(from.size, Math.min(height * 0.46, width * 0.55));
+    const x = mix(from.x, left + width / 2), ground = mix(from.ground, top + height * 0.84);
+    ctx.globalAlpha = shade * zoom;
+    ctx.fillStyle = '#10202b';
+    ctx.fillRect(left, top, width, height);
+    ctx.globalAlpha = 1;
+    ctx.beginPath();
+    ctx.ellipse(x, ground, size * 0.5, size * 0.12, 0, 0, Math.PI * 2);
+    ctx.fillStyle = color;
+    ctx.fill();
+    ctx.lineWidth = 2;
+    ctx.strokeStyle = this.INK;
+    ctx.stroke();
+    ctx.save();
+    ctx.translate(x, ground - jump * size);
+    ctx.rotate(sway);
+    this.person(ctx, 0, 0, size, color, 0, ms > 0 ? 'cheer' : 'ready');
+    if (ms > 0) this.smile(ctx, size);
+    carry?.(size);
+    ctx.restore();
+    const nameSize = Math.min(34, height * 0.085, (width - 16) / this.widthOf(ctx, name));
+    this.tag(ctx, name, x, mix(from.ground + from.size * 0.3, top + height * 0.935), mix(Math.min(14, nameSize), nameSize), left + width, true);
+    this.confetti(ctx, left + width, height, ms - 400);
+    this.popper(ctx, left + width, height, ms);
+    return { x, y: ground - size * (carry ? 1.5 : 1.1) };
+  },
+
+  // 흔들리며 빛나다가(burst까지) 빛이 터지고, 빛이 잦아들며(end까지) 안의 것이 드러난다.
+  //   (x, y), size: 물건의 가운데와 너비,  item(isOpen, moveTo): 물건을 그린다. moveTo()를 부르면 (0, 0)이 흔들리는 물건의 가운데가 된다
+  burst(ctx, w, h, ms, { x, y, size, burst, end, item }) {
+    const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => v * v * (3 - 2 * v);
+    const far = Math.hypot(w, h) / 2, charge = clamp(ms / burst), isOpen = ms >= burst;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, w, h);
+    ctx.clip();
+    if (isOpen) this.rays(ctx, x, y, far, ms / 2600, 0.55);
+    else {
+      this.rays(ctx, x, y, far * charge, ms / 900, 0.6 * charge);
+      this.light(ctx, x, y, size * (0.7 + 1.1 * charge), 0.3, 0.9 * charge);
+    }
+    // 점점 세게 흔들리다가, 터진 뒤에는 살짝 커졌다 제자리로 돌아온다.
+    const shake = isOpen ? 0 : charge * charge;
+    const pop = isOpen ? 1 + 0.18 * (1 - smooth(clamp((ms - burst) / 900))) : 1 + 0.08 * charge;
+    ctx.save();
+    item(isOpen, () => {
+      ctx.translate(x + Math.sin(ms / 17) * size * 0.05 * shake, y + Math.sin(ms / 13) * size * 0.03 * shake);
+      ctx.rotate(Math.sin(ms / 23) * 0.13 * shake);
+      ctx.scale(pop, pop);
+    });
+    ctx.restore();
+    if (isOpen) {
+      // 화면을 가득 채운 빛이 가운데로 줄어든다.
+      const p = clamp((ms - burst) / (end - burst));
+      this.light(ctx, x, y, far * 2.4 * (1 - p) ** 1.6, 0.55, clamp((1 - p) / 0.45));
+    } else {
+      this.light(ctx, x, y, size * 0.9 * charge, 0.1, 0.75 * charge * charge);
+    }
+    ctx.restore();
+  },
+
+  // 가운데가 가장 밝은 둥근 빛. core: 완전히 덮는 안쪽의 비율
+  light(ctx, x, y, radius, core, alpha) {
+    if (radius <= 0 || alpha <= 0) return;
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, '#fffdf2');
+    glow.addColorStop(core, '#fff3c4');
+    glow.addColorStop(1, '#ffd36b00');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(x, y, radius, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  },
+
+  // 뒤에서 천천히 도는 빛줄기
+  rays(ctx, x, y, radius, turn, alpha) {
+    const glow = ctx.createRadialGradient(x, y, 0, x, y, radius);
+    glow.addColorStop(0, '#ffd36b');
+    glow.addColorStop(1, '#ffd36b00');
+    ctx.globalAlpha = alpha;
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    for (let i = 0; i < 12; i++) {
+      const angle = turn + i * Math.PI / 6;
+      ctx.moveTo(x, y);
+      ctx.lineTo(x + Math.cos(angle - 0.12) * radius, y + Math.sin(angle - 0.12) * radius);
+      ctx.lineTo(x + Math.cos(angle + 0.12) * radius, y + Math.sin(angle + 0.12) * radius);
+    }
+    ctx.fill();
+    ctx.globalAlpha = 1;
+  },
+
+  // ---------- 말풍선 ----------
+  // 띄어쓰기에서 줄을 바꾸고, 한 줄보다 긴 낱말만 글자에서 자른다. limit: 글자 크기를 1로 본 너비
+  wrap(ctx, text, limit) {
+    const lines = [];
+    let line = '';
+    for (const word of text.split(/\s+/).filter(Boolean)) {
+      const joined = line ? line + ' ' + word : word;
+      if (this.widthOf(ctx, joined) <= limit) { line = joined; continue; }
+      if (line) lines.push(line);
+      line = '';
+      for (const c of word) {
+        if (line && this.widthOf(ctx, line + c) > limit) { lines.push(line); line = ''; }
+        line += c;
+      }
+    }
+    if (line) lines.push(line);
+    return lines;
+  },
+
+  // head: 머리 위 자리, text: 할 말(null이면 쓰는 중이라 점 세 개가 움직인다), ms: 말풍선이 바뀐 뒤 지난 시간
+  bubble(ctx, w, head, text, ms) {
+    const TAIL = 14, PAD = 14;
+    const maxW = Math.min(w - 12, 460), room = head.y - TAIL - 4;
+    let size = 24, lines = [];
+    if (text !== null) {
+      do lines = this.wrap(ctx, text, (maxW - PAD * 2) / --size); while (size > 12 && lines.length * size * 1.35 + PAD * 1.4 > room);
+    }
+    const textW = text === null ? 58 : Math.max(...lines.map(line => this.widthOf(ctx, line))) * size;
+    const boxW = Math.max(64, textW + PAD * 2), boxH = text === null ? 40 : lines.length * size * 1.35 + PAD * 1.4;
+    const x = Math.max(4, Math.min(w - boxW - 4, head.x - boxW / 2)), bottom = Math.max(boxH + 4, head.y - TAIL), y = bottom - boxH;
+    // 머리에서 톡 튀어나온다.
+    const p = Math.min(1, ms / 220), pop = p < 1 ? 0.4 + 0.6 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1;
+    ctx.save();
+    ctx.translate(head.x, bottom + TAIL);
+    ctx.scale(pop, pop);
+    ctx.translate(-head.x, -bottom - TAIL);
+    ctx.beginPath();
+    ctx.roundRect(x, y, boxW, boxH, Math.min(18, boxH / 2));
+    ctx.moveTo(head.x - 10, bottom - 1);
+    ctx.lineTo(head.x + 3, bottom + TAIL);
+    ctx.lineTo(head.x + 12, bottom - 1);
+    ctx.lineJoin = 'round';
+    ctx.lineWidth = 6;
+    ctx.strokeStyle = this.INK;
+    ctx.stroke();
+    ctx.fillStyle = '#fff';
+    ctx.fill();
+    ctx.fillRect(head.x - 9, bottom - 4, 20, 5);
+    if (text === null) {
+      for (let i = 0; i < 3; i++) this.ball(ctx, x + boxW / 2 + (i - 1) * 17, y + boxH / 2 - Math.max(0, Math.sin(ms / 170 - i * 0.9)) * 7, 5, this.INK);
+    } else {
+      // 말하는 것처럼 한 글자씩 나온다.
+      let left = Math.floor(ms / 55);
+      ctx.fillStyle = this.INK;
+      ctx.font = `800 ${size}px ${this.FONT}`;
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'middle';
+      lines.forEach((line, i) => {
+        const chars = [...line];
+        ctx.fillText(chars.slice(0, Math.max(0, left)).join(''), x + (boxW - this.widthOf(ctx, line) * size) / 2, y + PAD * 0.7 + size * 1.35 * (i + 0.5));
+        left -= chars.length;
+      });
+    }
+    ctx.restore();
   },
 
   box(ctx, x, y, w, h, radius, color) {

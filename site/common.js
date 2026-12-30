@@ -139,6 +139,32 @@ async function enterAs(name, isAdmin) {
   return '';
 }
 
+// ---------- 모집 중 참가 현황 (관전, 관리자, 참가 팝업 공통) ----------
+// 신청한 사람이 신청한 순서대로 앞에 나오고, 접속해 있지만 아직 신청하지 않은 사람이 뒤에 나온다.
+const JoinList = {
+  people(game) {
+    const entries = Object.entries(view.entries[game.id] || {}).sort(([, a], [, b]) => a.at - b.at);
+    const joined = new Set(entries.map(([id]) => id));
+    return [...entries.map(([id, entry]) => ({ id, name: entry.name, isIn: true })),
+      ...view.online.filter(p => !joined.has(p.id)).map(p => ({ id: p.id, name: p.name, isIn: false }))];
+  },
+
+  title(people) { return `참가 신청 ${people.filter(p => p.isIn).length}명 / 전체 ${people.length}명`; },
+
+  // 바뀌었을 때만 다시 만든다. 방금 신청한 사람은 톡 튀어나온다.
+  render(list, game, people) {
+    const key = game.id + '/' + people.map(p => [p.id, p.name, p.isIn]).join('/');
+    if (list.dataset.key === key) return;
+    const before = list.joinedIds || new Set();
+    list.dataset.key = key;
+    list.joinedIds = new Set(people.filter(p => p.isIn).map(p => p.id));
+    list.replaceChildren(...people.map(p => {
+      const state = p.isIn ? 'joined' + (before.has(p.id) ? '' : ' new') : 'waiting';
+      return make('li', state + (p.id === store.me ? ' me' : ''), p.name, make('small', '', p.isIn ? '참가!' : '고민 중'));
+    }));
+  }
+};
+
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
 function gameDuration(game) {
   const type = GAMES[game.type];
@@ -162,17 +188,34 @@ const Stage = {
       make('li', '', p.name + (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
 
     const participants = game?.participants || [];
-    $('participantArea').hidden = participants.length === 0;
-    $('participantCount').textContent = `참가자 ${participants.length}명`;
-    $('participants').replaceChildren(...participants.map((p, i) => {
-      const isWinner = game.phase === 'revealed' && !this.isRevealing(game, show.rounds) && i === game.winner;
-      return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
-        p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
-    }));
+    this.renderPeople(game);
+    // 모집 중에는 참가 현황에 접속한 사람이 모두 나온다.
+    $('onlineArea').hidden = game?.phase === 'recruiting';
 
     Speech.render();
     Chat.render();
     this.draw();
+  },
+
+  renderPeople(game) {
+    const list = $('participants');
+    if (game?.phase === 'recruiting') {
+      const people = JoinList.people(game);
+      $('participantArea').hidden = false;
+      $('participantCount').textContent = JoinList.title(people);
+      JoinList.render(list, game, people);
+      return;
+    }
+    delete list.dataset.key;
+    delete list.joinedIds;
+    const participants = game?.participants || [];
+    $('participantArea').hidden = participants.length === 0;
+    $('participantCount').textContent = `참가자 ${participants.length}명`;
+    list.replaceChildren(...participants.map((p, i) => {
+      const isWinner = game.phase === 'revealed' && !this.isRevealing(game, view.show.rounds) && i === game.winner;
+      return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
+        p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
+    }));
   },
 
   // 지금 보여 줄 장면을 고른다: 게임 선정 연출 또는 추첨 게임
@@ -200,7 +243,7 @@ const Stage = {
       case 'recruiting': return `참가자를 모집하고 있습니다. 지금까지 ${Object.keys(entries[game.id] || {}).length}명`;
       case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
       case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
-      case 'drawing': return this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다'
+      case 'drawing': return this.isAutoRevealed(game) ? '당첨자를 공개합니다!' : this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다'
         : '추첨하고 있습니다' + (Rounds.speedOf(show) === 1 ? '' : ` (${Rounds.speedOf(show)}배속)`);
       case 'revealed': return this.isRevealing(game, show.rounds) ? '당첨자를 공개합니다!' : person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
     }
@@ -210,8 +253,12 @@ const Stage = {
   isPickFinished: game => store.now() >= game.pickedAt + GamePicker.duration(game.candidates),
   isFinished: game => Rounds.elapsed(game, store.now()) >= gameDuration(game),
 
+  // 끝나는 순간 바로 공개하는 게임은, 관리자 화면이 당첨을 기록하기를 기다리지 않고 장면을 이어 간다.
+  isAutoRevealed(game) { return game?.phase === 'drawing' && Boolean(GAMES[game.type]?.autoReveal) && this.isFinished(game); },
+
   // 공개한 뒤 흐른 시간. 공개 시각은 당첨 기록에 있고, 연출 중에는 hideWinner가 game으로 옮겨 둔다.
   revealElapsed(game, rounds) {
+    if (this.isAutoRevealed(game)) return Math.max(0, store.now() - Rounds.finishAt(game, gameDuration(game)));
     const at = game.revealedAt ?? rounds[game.roundId]?.winner?.at;
     return at === undefined ? GAMES[game.type]?.revealMs || 0 : Math.max(0, store.now() - at);
   },
@@ -243,15 +290,16 @@ const Stage = {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const isRevealed = game.phase === 'revealed';
-    this.scene.draw(ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    const isRevealed = game.phase === 'revealed' || this.isAutoRevealed(game);
+    const head = this.scene.draw(ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    const speech = Speech.bubble();
+    if (head && speech) GameTools.bubble(ctx, width, head, speech.text, speech.ms);
   },
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
   loop() {
     const game = view?.show.game;
-    // 공개 연출이 있는 게임은 공개한 뒤에도 계속 움직인다.
-    if (['picked', 'drawing'].includes(game?.phase) || (game?.phase === 'revealed' && GAMES[game.type]?.revealMs)) {
+    if (['picked', 'drawing', 'revealed'].includes(game?.phase)) {
       Stage.draw();
       const text = Stage.message(view.show, null, view.entries);
       if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
@@ -290,6 +338,9 @@ const EntryPopup = {
     $('entryBar').style.width = Math.min(100, left / Rounds.RECRUIT_MS * 100) + '%';
     const status = isIn ? '참가합니다' : '참가하지 않음';
     if ($('entryStatus').textContent !== status) $('entryStatus').textContent = status;
+    const people = JoinList.people(game);
+    $('entryCount').textContent = JoinList.title(people);
+    JoinList.render($('entryPeople'), game, people);
     $('entryPopup').classList.toggle('in', isIn);
     $('entryYes').setAttribute('aria-pressed', isIn);
     $('entryNo').setAttribute('aria-pressed', !isIn);

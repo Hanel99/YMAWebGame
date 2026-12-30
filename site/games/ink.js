@@ -1,4 +1,4 @@
-// 잉크 게임 두 가지: 영역 점령(area), 바지락 모으기(clam).
+// 잉크 게임 두 가지: 랭크 에어리어(area), 랭크 바지락(clam).
 // 참가자들이 저마다의 색으로 땅을 칠하며 싸운다.
 //
 // 싸움은 누구인지 모르는 "자리"끼리 먼저 끝까지 계산하고, 이긴 자리에 당첨자를 앉힌다.
@@ -8,9 +8,9 @@ const InkBattle = {
   STEP_MS: 1000 / 30,
   LIMIT_MS: 45000,
   INTRO_MS: 1500,
-  FINISH_MS: 1500,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
+  FINISH_MS: 1200,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
   REVEAL_MS: 1700,     // 공개한 뒤 띠가 걷히고 우승자가 크게 나올 때까지의 시간
-  // 영역 점령에서 이기는 데 필요한 점령 시간. [이 인원까지, 초]
+  // 랭크 에어리어에서 이기는 데 필요한 점령 시간. [이 인원까지, 초]
   // 사람이 많을수록 방해가 심해 점수가 더디게 오르므로 줄여서, 인원과 관계없이 30~40초쯤 걸리게 한다.
   AREA_GOALS: [[2, 15], [3, 12], [4, 10], [5, 8], [6, 7], [8, 6], [16, 5], [Infinity, 4]],
   CLAM_GOAL: 8,
@@ -95,7 +95,7 @@ const InkBattle = {
       a.cool = (0.42 + random() * 0.25) * (1 + crowd * 0.55);
       if (!target) { a.cool *= 0.4; return; }
       // 40초를 넘기지 않도록, 시간이 지날수록 앞선 사람이 잘 버틴다.
-      // 너무 일찍, 세게 도우면 한 사람이 끝까지 쭉 점령해 버리므로 영역 점령은 늦고 약하게 돕는다.
+      // 너무 일찍, 세게 도우면 한 사람이 끝까지 쭉 점령해 버리므로 랭크 에어리어는 늦고 약하게 돕는다.
       const late = mode === 'area' ? Math.max(0, sim.time - 24) / 8 : Math.max(0, sim.time - 16) / 5;
       const isLeading = mode === 'area' ? sim.holder === target.id : target.score >= GOAL - 4;
       const chance = (0.38 + a.skill * 0.3) * (isLeading ? 1 / (1 + late * late) : 1)
@@ -426,33 +426,14 @@ const InkBattle = {
         ctx.globalAlpha = 1;
 
         // 우승자: 자기 잉크 위에서 폴짝폴짝 뛰며 좋아한다.
+        let head;
         const hero = isRevealed && bodies.find(({ person }) => isWinner(person));
         if (hero) {
-          const mix = (a, b) => a + (b - a) * zoom;
-          const joyMs = Math.max(0, revealedMs - 900), { jump, sway } = GameTools.joy(joyMs);
-          const big = mix(size, Math.min(arenaH * 0.46, arenaW * 0.6));
-          const x = mix(hero.x, left + arenaW / 2), ground = mix(hero.y, top + arenaH * 0.88), y = ground - jump * big;
-          ctx.fillStyle = '#10202b';
-          ctx.globalAlpha = 0.45 * zoom;
-          ctx.fillRect(left, top, arenaW, arenaH);
-          ctx.globalAlpha = 1;
-          ctx.fillStyle = this.paintColor(winner);
-          ctx.strokeStyle = GameTools.INK;
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(x, ground, big * 0.5, big * 0.14, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.save();
-          ctx.translate(x, y);
-          ctx.rotate(sway);
-          // 어두워진 바탕에서도 보이도록 밝은 색으로 그린다.
-          GameTools.person(ctx, 0, 0, big, zoom > 0 ? this.paintColor(winner) : this.bodyColor(winner), 0, joyMs > 0 ? 'cheer' : 'ready');
-          if (isClam) this.drawClam(ctx, 0, -big * 1.18, big * 0.36, '#f4b942');
-          ctx.restore();
-          const nameSize = Math.min(28, (arenaW - 16) / GameTools.widthOf(ctx, participants[winner].name));
-          GameTools.tag(ctx, participants[winner].name, x, Math.max(top + 18, y - big * (isClam ? 1.6 : 1.16)), mix(Math.min(13, size * 0.34), nameSize), left + arenaW, true);
-          GameTools.confetti(ctx, left + arenaW, h, joyMs - 400);
+          head = GameTools.hero(ctx, { left, top, width: arenaW, height: arenaH }, {
+            name: participants[winner].name, color: this.paintColor(winner), from: { x: hero.x, ground: hero.y, size }, zoom,
+            ms: Math.max(0, revealedMs - 900), shade: 0.45,
+            carry: isClam ? big => this.drawClam(ctx, 0, -big * 1.18, big * 0.36, '#f4b942') : null
+          });
         }
         ctx.restore();
         ctx.globalAlpha = 1;
@@ -503,6 +484,7 @@ const InkBattle = {
           this.drawTapes(ctx, w, h, isRevealed ? 1 : clamp((elapsed - endMs) / 700), isRevealed ? clamp(revealedMs / 700) : 0,
             elapsed - endMs + (isRevealed ? revealedMs : 0));
         }
+        return head;
       }
     };
   }
@@ -510,7 +492,8 @@ const InkBattle = {
 
 // 가운데 영역을 차지한 사람의 카운트가 1초에 1씩 오른다. 쓰러뜨리면 빼앗고, 쓰러진 사람은 부활해 다시 온다.
 GAMES.area = {
-  title: '영역 점령',
+  title: '랭크 에어리어',
+  autoReveal: true,
   revealMs: InkBattle.REVEAL_MS,
   durationMs: (count, seed) => InkBattle.durationMs('area', count, seed),
   create: game => InkBattle.createScene('area', game)
@@ -518,7 +501,8 @@ GAMES.area = {
 
 // 바지락을 주워 모은다. 쓰러지면 가진 것을 모두 떨어뜨린다. 먼저 8개를 모아 왕바지락을 만들면 이긴다.
 GAMES.clam = {
-  title: '바지락 모으기',
+  title: '랭크 바지락',
+  autoReveal: true,
   revealMs: InkBattle.REVEAL_MS,
   durationMs: (count, seed) => InkBattle.durationMs('clam', count, seed),
   create: game => InkBattle.createScene('clam', game)

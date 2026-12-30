@@ -135,6 +135,23 @@ async function closeRecruitIfDue() {
   }
 }
 
+// 끝나는 순간 바로 공개하는 게임은 공개하기를 대신 눌러 준다.
+let revealingUntil = 0;
+async function autoReveal() {
+  const game = view?.show.game;
+  if (!isAdmin || busy || !view.connected || !Stage.isAutoRevealed(game)) return;
+  const now = store.now();
+  if (now < revealingUntil) return;
+  revealingUntil = now + 3000;
+  const duration = gameDuration(game);
+  try {
+    // 그사이 중단했거나 다른 관리자 화면이 먼저 공개했으면 이유가 돌아온다. 알릴 필요는 없다.
+    await store.mutate(show => show.game?.id === game.id ? Rounds.reveal(show, store.now(), duration, true) : '이미 끝난 추첨입니다.');
+  } catch (error) {
+    toast(explainError(error));
+  }
+}
+
 // ---------- 행사 기록 (최종본 보관) ----------
 let archives = null;       // 아직 읽지 못했으면 null
 
@@ -235,13 +252,13 @@ function renderControls() {
   $('draw').disabled = locked || isPicking;
   $('addPersonForm').hidden = !canEdit;
   $('addPersonForm').querySelector('button').disabled = locked;
-  $('reveal').hidden = phase !== 'drawing';
+  $('reveal').hidden = phase !== 'drawing' || Boolean(GAMES[game.type]?.autoReveal);
   $('reveal').disabled = locked || phase !== 'drawing' || !Stage.isFinished(game);
   $('next').hidden = phase !== 'revealed';
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
-  $('clearSpeech').hidden = $('stageSpeech').hidden;
+  $('clearSpeech').hidden = !Speech.text();
   $('clearSpeech').disabled = locked;
   // 게임을 고른 뒤부터 추첨이 끝날 때까지 바꿀 수 있다.
   $('speedArea').hidden = !(phase === 'drawing' ? !Stage.isFinished(game) : phase === 'picked' && hasPeople);
@@ -384,5 +401,6 @@ $('clearChat').addEventListener('click', clearChat);
 $('clearSpeech').addEventListener('click', () => save(show => { if (show.game) delete show.game.speech; }));
 setInterval(() => {
   closeRecruitIfDue();
+  autoReveal();
   if (isAdmin && ['picked', 'drawing'].includes(view?.show.game?.phase)) renderControls();
 }, 200);

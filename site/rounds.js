@@ -141,6 +141,12 @@ const Rounds = {
     return Math.max(0, elapsed + (now - at) * (now < at ? before : speed));
   },
 
+  // 배속을 반영해, 게임 장면이 끝나는(끝난) 시각
+  finishAt(game, durationMs) {
+    const { at, elapsed, before, speed } = game.clock || { at: game.startedAt, elapsed: 0, before: 0, speed: 1 };
+    return elapsed > durationMs && before > 0 ? at - (elapsed - durationMs) / before : at + (durationMs - elapsed) / speed;
+  },
+
   // 다음 게임에도 이어진다. 추첨 중이면 그 자리에서 속도만 바뀐다.
   setSpeed(show, speed, now) {
     if (!this.SPEEDS.includes(speed)) return '쓸 수 없는 배속입니다.';
@@ -152,13 +158,15 @@ const Rounds = {
     show.speed = speed;
   },
 
-  reveal(show, now, durationMs) {
+  // isAuto: 끝나는 순간 바로 공개하는 게임. 공개한 시각을 끝난 시각으로 적어, 모든 화면의 연출이 끊기지 않고 이어지게 한다.
+  reveal(show, now, durationMs, isAuto = false) {
     const game = show.game;
     if (game?.phase !== 'drawing') return '추첨 중이 아닙니다.';
     if (this.elapsed(game, now) < durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
     const person = game.participants[game.winner];
     show.rounds[game.roundId].winner = {
-      id: person.id, name: person.name, total: game.participants.length, at: now
+      id: person.id, name: person.name, total: game.participants.length,
+      at: isAuto ? Math.round(this.finishAt(game, durationMs)) : now
     };
     game.phase = 'revealed';
   },

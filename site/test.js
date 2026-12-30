@@ -10,6 +10,7 @@ const TestPage = {
   isPlaying: false,
   isRevealed: false,
   revealedMs: 0,    // 공개한 뒤 지난 시간
+  speechAt: 0,      // 한마디를 마지막으로 고친 때
   scene: null,
   sceneKey: '',
   drawnAt: 0,
@@ -29,6 +30,7 @@ const TestPage = {
       this.isPlaying = true;
     });
     $('time').addEventListener('input', () => this.seek(Number($('time').value)));
+    $('speech').addEventListener('input', () => { this.speechAt = performance.now(); });
     window.addEventListener('hashchange', () => { this.readAddress(); this.setUp(); });
     this.setUp();
     requestAnimationFrame(now => this.loop(now));
@@ -106,7 +108,10 @@ const TestPage = {
     const passed = Math.min(100, now - this.lastFrame);
     this.lastFrame = now;
     if (this.isPlaying) this.elapsed = Math.min(this.duration, this.elapsed + passed * Number($('speed').value));
-    if (this.elapsed >= this.duration) this.isPlaying = false;
+    if (this.elapsed >= this.duration) {
+      if (this.isPlaying && GAMES[this.game.type].autoReveal) this.isRevealed = true;
+      this.isPlaying = false;
+    }
     if (this.isRevealed) this.revealedMs += passed * Number($('speed').value);
     // 게임에서 오류가 나도 멈추지 않고, 무엇이 잘못됐는지 보여 준다.
     try {
@@ -143,7 +148,10 @@ const TestPage = {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
+    const head = this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
+    // 고치는 동안에는 쓰는 중으로, 1초 멈추면 다 쓴 것으로 보여 준다.
+    const text = $('speech').value.trim(), ms = performance.now() - this.speechAt;
+    if (head && text && this.revealedMs >= GAMES[this.game.type].revealMs) GameTools.bubble(ctx, width, head, ms < 1000 ? null : text, ms < 1000 ? 999 : ms - 1000);
   },
 
   showStatus() {

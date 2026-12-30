@@ -6,7 +6,11 @@
 const MarbleRun = {
   STEP: 1 / 120,       // 초
   INTRO_MS: 2000,      // 구슬이 출발 자리로 가는 시간
-  OUTRO_MS: 2000,      // 1등이 들어온 뒤 보여 주는 시간
+  SLOW_MS: 2200,       // 결승선 앞의 이만큼(보통 속도로 잰 시간)은 점점 느리게 보여 준다
+  SLOW_RATE: 0.25,     // 결승선을 지나는 순간의 빠르기
+  OUTRO_MS: 900,       // 1등이 들어온 뒤 당첨자를 크게 보여 주기까지의 시간
+  AFTER_MS: 4000,      // 1등이 들어온 뒤에도 나머지가 굴러가는 시간
+  REVEAL_MS: 1000,     // 당첨자가 가운데로 나오는 시간
   WIDTH: 10,           // 코스 너비. 화면 너비에 맞춰 늘어난다
   START_Y: 5,          // 출발선
 
@@ -335,19 +339,34 @@ const MarbleRun = {
   },
 
   durationMs(count, seed) {
-    return this.INTRO_MS + this.plan(count, seed).steps * this.STEP * 1000 + this.OUTRO_MS;
+    return this.INTRO_MS + this.runMs(this.plan(count, seed).steps * this.STEP * 1000) + this.OUTRO_MS;
+  },
+
+  // 느려지는 구간까지 넣은, 출발부터 결승까지 걸리는 시간. finish: 보통 속도로 굴릴 때 걸리는 시간
+  runMs(finish) {
+    const slow = Math.min(finish, this.SLOW_MS);
+    return finish - slow + slow * 2 / (1 + this.SLOW_RATE);
+  },
+  // 출발한 뒤 ms가 지났을 때, 보통 속도로 굴린 것으로 치면 얼마나 지났는지
+  simTime(ms, finish) {
+    const slow = Math.min(finish, this.SLOW_MS), length = slow * 2 / (1 + this.SLOW_RATE);
+    const t = ms - (finish - slow);
+    if (t <= 0) return Math.max(0, ms);
+    if (t < length) return finish - slow + t - (1 - this.SLOW_RATE) * t * t / (2 * length);
+    return finish + (t - length) * 0.5;
   },
 
   // ---------- 그리기 ----------
   color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
 
   createScene({ participants, winner, seed }) {
-    const { WIDTH, START_Y, INTRO_MS, OUTRO_MS } = this;
+    const { WIDTH, START_Y, INTRO_MS } = this;
     const STEP_MS = this.STEP * 1000;
     const count = participants.length, plan = this.plan(count, seed);
     const sim = this.createSim(count, plan.simSeed, plan.sections);
     const { course, r } = sim;
-    const totalSteps = plan.steps + Math.floor(OUTRO_MS / STEP_MS);
+    const totalSteps = plan.steps + Math.floor(this.AFTER_MS / STEP_MS);
+    const finishMs = this.runMs(plan.steps * STEP_MS);
     const waiting = sim.marbles.map(({ x, y }) => ({ x, y }));   // 시작 전에는 참가자 순서대로 선다
 
     // 자리마다 누가 앉을지 섞어 정한 뒤, 1등 자리에 당첨자를 앉힌다.
@@ -374,18 +393,21 @@ const MarbleRun = {
     }
 
     return {
-      draw: (ctx, w, h, elapsed, isRevealed) => {
-        const simMs = Math.min(totalSteps * STEP_MS, Math.max(0, elapsed - INTRO_MS));
-        const targetSteps = isRevealed ? totalSteps : Math.min(totalSteps, Math.ceil(simMs / STEP_MS - 1e-6));
+      draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
+        // 공개한 뒤에도 나머지 구슬은 이어서 굴러간다.
+        const runMs = elapsed - INTRO_MS + (isRevealed ? revealedMs : 0);
+        const simMs = Math.min(totalSteps * STEP_MS, this.simTime(runMs, plan.steps * STEP_MS));
+        const targetSteps = Math.min(totalSteps, Math.ceil(simMs / STEP_MS - 1e-6));
         while (steps < targetSteps) { sim.step(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS));
         const intro = clamp(elapsed / (INTRO_MS - 500)), move = intro * intro * (3 - 2 * intro);
 
         // 1등이 화면의 60% 높이쯤에 오게 한다.
-        const unit = w / WIDTH, viewH = h / unit;
+        // 옆으로 긴 화면에서는 코스를 가운데에 두어, 아래로 보이는 길이가 너무 짧아지지 않게 한다.
+        const unit = Math.min(w, h * 1.1) / WIDTH, viewH = h / unit, side = (w - unit * WIDTH) / 2;
         const camera = mix(sim.prevCamera, sim.camera, part);
         const top = Math.max(0, Math.min(course.floor + 0.3 - viewH, camera - viewH * 0.6));
-        const toX = x => x * unit, toY = y => (y - top) * unit;
+        const toX = x => side + x * unit, toY = y => (y - top) * unit;
         const isSeen = (from, to) => to > top - 1 && from < top + viewH + 1;
 
         ctx.save();
@@ -397,6 +419,11 @@ const MarbleRun = {
         // 내려가는 느낌이 나도록 배경에 줄을 넣는다.
         ctx.fillStyle = '#183d39';
         for (let y = Math.floor(top / 4) * 4; y < top + viewH; y += 4) ctx.fillRect(0, toY(y), w, unit * 2);
+        if (side > 1) {
+          ctx.fillStyle = '#0c2321';
+          ctx.fillRect(0, 0, side, h);
+          ctx.fillRect(w - side, 0, side, h);
+        }
 
         // 결승선
         if (isSeen(course.finish, course.floor)) {
@@ -408,7 +435,7 @@ const MarbleRun = {
             }
           }
           ctx.fillStyle = '#5b4a35';
-          ctx.fillRect(0, toY(course.floor), w, unit);
+          ctx.fillRect(side, toY(course.floor), unit * WIDTH, unit);
         }
 
         ctx.lineCap = 'round';
@@ -458,10 +485,13 @@ const MarbleRun = {
           const x = mix(m.px, m.x, part), y = mix(m.py, m.y, part), from = waiting[person];
           return { person, place, x: toX(mix(from.x, x, isStarted ? move : 1)), y: toY(mix(from.y, y, isStarted ? move : 1)) };
         }).filter(({ y }) => y > -unit && y < h + unit).reverse();
-        for (const { person, x, y } of spots) ball(ctx, x, y, r * unit, this.color(person));
+        // 당첨자가 가운데로 나오기 시작하면 그 구슬은 그리지 않는다.
+        const isOut = person => isRevealed && revealedMs > 0 && person === winner;
+        for (const { person, x, y } of spots) if (!isOut(person)) ball(ctx, x, y, r * unit, this.color(person));
         const tagSize = Math.max(9, Math.min(15, unit * (count <= 12 ? 0.32 : 0.27)));
         const isRunning = elapsed > INTRO_MS;
         for (const { person, place, x, y } of spots) {
+          if (isOut(person)) continue;
           const isLeader = isRunning && place === 0;
           if (isLeader) {
             ctx.beginPath();
@@ -492,17 +522,26 @@ const MarbleRun = {
           }
         }
 
-        if (sim.winner !== null && isStarted) {
-          const p = isRevealed ? 1 : clamp((simMs / STEP_MS - plan.steps) * STEP_MS / 400);
-          const size = Math.min(w, h) * 0.13, y = h * 0.36;
-          ctx.globalAlpha = p;
-          GameTools.box(ctx, w * 0.14, y - size * 1.75, w * 0.72, size * 3.5, 16, '#0b1f1de6');
-          GameTools.text(ctx, isRevealed ? '우승!' : '1등!', w / 2, y - size * 1.2, size * 0.6, '#ffd36b');
-          ball(ctx, w / 2, y - size * 0.1, size * 0.62, this.color(winner));
-          GameTools.name(ctx, participants[winner].name, w / 2, y + size * 1.15, w * 0.66, size * 0.95, '#fff', 34);
+        // 1등이 들어온 순간 폭죽이 터지고, 이어서 당첨자가 가운데로 나온다.
+        let head;
+        const cheerMs = runMs - finishMs;
+        if (sim.winner !== null && isStarted && cheerMs > 0) {
+          const near = isRevealed ? clamp(revealedMs / 700) : 0, zoom = near * near * (3 - 2 * near);
+          if (zoom === 0) GameTools.popper(ctx, w, h, cheerMs);
+          else {
+            const spot = spots.find(({ person }) => person === winner) || { x: w / 2, y: h };
+            head = GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h }, {
+              name: participants[winner].name, color: this.color(winner), from: { x: spot.x, ground: spot.y, size: r * unit * 2 }, zoom, ms: cheerMs, shade: 0.75
+            });
+          }
+          // 1등! 글자는 톡 튀어나왔다가, 당첨자가 나오면 사라진다.
+          const p = clamp(cheerMs / 300), size = Math.min(w, h) * 0.2 * (0.5 + 0.5 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62));
+          ctx.globalAlpha = p * (1 - zoom);
+          GameTools.tag(ctx, '1등!', w / 2, h * 0.3, size, w, true);
           ctx.globalAlpha = 1;
         }
         ctx.restore();
+        return head;
       }
     };
   }
@@ -510,6 +549,8 @@ const MarbleRun = {
 
 GAMES.marble = {
   title: '마블 룰렛',
+  autoReveal: true,
+  revealMs: MarbleRun.REVEAL_MS,
   durationMs: (count, seed) => MarbleRun.durationMs(count, seed),
   create: game => MarbleRun.createScene(game)
 };

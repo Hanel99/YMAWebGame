@@ -24,13 +24,15 @@
     </form>
   </main>
   <main id="content" class="viewer" hidden>
-    <div>
+    <div class="viewer-game">
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <canvas id="canvas" hidden></canvas>
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
+    </div>
+    <div class="viewer-side">
       <form id="speechForm" class="speech-form" hidden>
         <label for="speechText">당첨을 축하합니다! 한마디를 남겨 주세요. 다시 쓰면 새 말로 바뀝니다.</label>
         <div class="round-form">
@@ -38,6 +40,14 @@
           <button class="primary">남기기</button>
         </div>
       </form>
+      <section id="participantArea" hidden>
+        <h2 id="participantCount"></h2>
+        <ol id="participants" class="participants"></ol>
+      </section>
+      <section id="onlineArea">
+        <h2 id="onlineCount"></h2>
+        <ul id="onlineList" class="online"></ul>
+      </section>
       <section class="chat">
         <h2>채팅</h2>
         <div class="chat-box">
@@ -49,14 +59,6 @@
           <div class="grow"><input id="chatText" maxlength="100" autocomplete="off" aria-label="메시지" placeholder="메시지 입력" required></div>
           <button class="dark">보내기</button>
         </form>
-      </section>
-      <section id="participantArea" hidden>
-        <h2 id="participantCount"></h2>
-        <ol id="participants" class="participants"></ol>
-      </section>
-      <section>
-        <h2 id="onlineCount"></h2>
-        <ul id="onlineList" class="online"></ul>
       </section>
       <p class="hint">내 닉네임: <b id="myName"></b> <button id="rename" type="button" class="link">변경</button></p>
     </div>
@@ -93,6 +95,8 @@
     </div>
     <div class="bar"><span id="entryBar"></span></div>
     <p id="entrySeconds" class="hint"></p>
+    <h3 id="entryCount" class="entry-count"></h3>
+    <ul id="entryPeople" class="participants entry-people"></ul>
   </dialog>
   <p id="toast" class="toast" role="alert"></p>
 

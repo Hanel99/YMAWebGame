@@ -104,6 +104,10 @@
           <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
         </div>
       </section>
+      <section id="onlineArea">
+        <h2 id="onlineCount"></h2>
+        <ul id="onlineList" class="online"></ul>
+      </section>
       <section class="chat">
         <h2>채팅</h2>
         <button id="clearChat" type="button" class="link">채팅 모두 지우기</button>
@@ -116,10 +120,6 @@
           <div class="grow"><input id="chatText" maxlength="100" autocomplete="off" aria-label="메시지" placeholder="메시지 입력" required></div>
           <button class="dark">보내기</button>
         </form>
-      </section>
-      <section>
-        <h2 id="onlineCount"></h2>
-        <ul id="onlineList" class="online"></ul>
       </section>
       <section>
         <h2>행사 기록</h2>
@@ -142,6 +142,8 @@
     </div>
     <div class="bar"><span id="entryBar"></span></div>
     <p id="entrySeconds" class="hint"></p>
+    <h3 id="entryCount" class="entry-count"></h3>
+    <ul id="entryPeople" class="participants entry-people"></ul>
   </dialog>
   <p id="toast" class="toast" role="alert"></p>
 
