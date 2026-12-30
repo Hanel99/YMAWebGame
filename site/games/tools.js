@@ -8,9 +8,6 @@ const GameTools = {
 
   color(i) { return this.COLORS[i % this.COLORS.length]; },
 
-  // 밝은 바탕 위에 그릴 때 쓰는 진한 색
-  ink(i) { return ['#1d2b3a', '#6b2c1f', '#24407a', '#5a2a6b', '#0f4a45'][i % 5]; },
-
   // 같은 seed면 어느 기기에서나 같은 순서로 0 이상 1 미만의 값을 돌려주는 함수를 만든다.
   random(seed) {
     let state = seed >>> 0;
