@@ -16,14 +16,14 @@ const GameKit = {
   mix: (a, b, v) => a + (b - a) * v,
   color: i => GameTools.personColor(i),
 
-  // 인원과 seed가 같으면 다시 계산하지 않는다. 길이를 매 프레임 물어보기 때문이다.
+  // 받은 값(인원, seed, 뽑는 사람 수)이 같으면 다시 계산하지 않는다. 길이를 매 프레임 물어보기 때문이다.
   memo(make) {
     const saved = new Map();
-    return (count, seed) => {
-      const key = `${count}/${seed}`;
+    return (...args) => {
+      const key = args.join('/');
       if (!saved.has(key)) {
         if (saved.size >= 6) saved.delete(saved.keys().next().value);
-        saved.set(key, make(count, seed));
+        saved.set(key, make(...args));
       }
       return saved.get(key);
     };
@@ -38,12 +38,23 @@ const GameKit = {
   },
 
   // personAt[자리] = 참가자 번호. 시작 전(당첨자가 없을 때)에는 참가자 순서 그대로다.
+  // 당첨자가 여럿이면 winner와 winnerSeat에 같은 길이의 목록을 넣는다.
   seat(count, seed, winner, winnerSeat) {
-    const personAt = Array.from({ length: count }, (_, i) => i);
-    if (winner === undefined) return personAt;
+    const personAt = Array.from({ length: count }, (_, i) => i), winners = [winner ?? []].flat(), seats = [winnerSeat].flat();
+    if (!winners.length) return personAt;
     this.shuffle(personAt, GameTools.random(seed ^ 0x3c6ef372));
-    const seat = personAt.indexOf(winner);
-    [personAt[seat], personAt[winnerSeat]] = [personAt[winnerSeat], personAt[seat]];
+    winners.forEach((person, i) => {
+      const seat = personAt.indexOf(person);
+      [personAt[seat], personAt[seats[i]]] = [personAt[seats[i]], personAt[seat]];
+    });
+    return personAt;
+  },
+
+  // 참가자 순서를 되도록 그대로 두고, 당첨자들만 이긴 자리에 있던 사람과 바꾼다. 둥글게 도는 게임에서 여럿을 뽑을 때 쓴다.
+  swapIn(count, winners, winnerSeats) {
+    const personAt = Array.from({ length: count }, (_, i) => i), outside = winners.filter(person => !winnerSeats.includes(person));
+    const free = winnerSeats.filter(seat => !winners.includes(seat));
+    outside.forEach((person, i) => { [personAt[person], personAt[free[i]]] = [personAt[free[i]], personAt[person]]; });
     return personAt;
   },
 
@@ -127,15 +138,16 @@ const GameKit = {
   isOut: (isRevealed, revealedMs) => isRevealed && revealedMs > 0,
 
   // 승부가 난 순간 폭죽이 터지고, 공개하면 당첨자가 가운데로 나온다. ms: 승부가 난 뒤 공개하기 전까지 지난 시간
-  finale(ctx, w, h, { ms, isRevealed, revealedMs, name, color, from, shade = 0.72, carry = null }) {
+  // 당첨자가 여럿이면 name, color, from 대신 people: [{ name, color, from }]을 넣고, 머리 위 자리도 목록으로 돌려받는다.
+  finale(ctx, w, h, { ms, isRevealed, revealedMs, name, color, from, people = [{ name, color, from }], shade = 0.72, carry = null }) {
     if (ms <= 0) return undefined;
     const total = ms + (isRevealed ? revealedMs : 0), zoom = isRevealed ? this.smooth(revealedMs / 800) : 0;
     let head;
     if (!this.isOut(isRevealed, revealedMs)) GameTools.popper(ctx, w, h, total);
-    else head = GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h }, { name, color, from, zoom, ms: total, shade, carry });
+    else head = GameTools.heroes(ctx, { left: 0, top: 0, width: w, height: h }, { people, zoom, ms: total, shade, carry });
     if (zoom < 1) {
       ctx.save();
-      this.pop(ctx, w, h * 0.3 - zoom * h * 0.2, '우승!', Math.min(w, h) * 0.2 * (1 - zoom), total);
+      this.pop(ctx, w, h * 0.3 - zoom * h * 0.2, people.length > 1 ? '당첨!' : '우승!', Math.min(w, h) * 0.2 * (1 - zoom), total);
       ctx.restore();
     }
     return head;

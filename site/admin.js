@@ -60,14 +60,23 @@ async function addPerson(name) {
 }
 
 // ---------- 게임 선정 ----------
-const checkedGames = () => [...document.querySelectorAll('#gameList input:checked')].map(input => input.value);
+const checkedGames = () => [...document.querySelectorAll('#gameList input:checked:not(:disabled)')].map(input => input.value);
+
+// 당첨자가 여럿인 라운드에서는 여럿을 뽑을 수 있는 게임만 고를 수 있다. 체크해 둔 것은 그대로 남아, 한 명인 라운드로 가면 되살아난다.
+let shownGoal = 1;
+function limitGames(goal) {
+  if (goal === shownGoal) return;
+  shownGoal = goal;
+  for (const input of $('gameList').querySelectorAll('input')) input.disabled = goal > 1 && !GAMES[input.value].isMulti;
+  renderGameHint();
+}
 
 function renderGameHint() {
   const games = checkedGames();
-  $('gameHint').textContent = games.length === 0 ? '게임을 하나 이상 선택해 주세요.'
-    : games.length === 1 ? `${GAMES[games[0]].title} 게임으로 바로 정합니다.` : `선택한 ${games.length}개 중 하나를 룰렛으로 뽑습니다.`;
+  $('gameHint').textContent = (shownGoal > 1 ? `당첨자가 ${shownGoal}명이라 여러 명을 뽑을 수 있는 게임만 고를 수 있습니다. ` : '') + (games.length === 0 ? '게임을 하나 이상 선택해 주세요.'
+    : games.length === 1 ? `${GAMES[games[0]].title} 게임으로 바로 정합니다.` : `선택한 ${games.length}개 중 하나를 룰렛으로 뽑습니다.`);
   for (const group of $('gameList').children) {
-    const inputs = [...group.querySelectorAll('input')], count = inputs.filter(input => input.checked).length;
+    const inputs = [...group.querySelectorAll('input:not(:disabled)')], count = inputs.filter(input => input.checked).length;
     group.querySelector('.count').textContent = `${count}/${inputs.length}`;
     group.querySelector('.all').textContent = count === inputs.length ? '전체 해제' : '전체 선택';
   }
@@ -75,7 +84,7 @@ function renderGameHint() {
 
 // group 안의 게임을 모두 고르거나(이미 다 골랐으면 해제), isOnly면 그 묶음만 고르고 나머지는 해제한다.
 function checkGroup(group, isOnly) {
-  const inputs = [...group.querySelectorAll('input')], isAll = inputs.every(input => input.checked);
+  const inputs = [...group.querySelectorAll('input:not(:disabled)')], isAll = inputs.every(input => input.checked);
   if (isOnly) for (const input of $('gameList').querySelectorAll('input')) input.checked = false;
   for (const input of inputs) input.checked = isOnly || !isAll;
   renderGameHint();
@@ -123,46 +132,63 @@ async function clearChat() {
 }
 
 function cancelWinner(round) {
-  if (confirm(`${round.no}라운드 ${round.winner.name}님의 당첨을 취소하고 다시 진행할까요?`)) save(show => Rounds.cancelWinner(show, round.id));
+  if (confirm(`${round.no}라운드 ${winnerNames(round)}님의 당첨을 취소하고 다시 진행할까요?`)) save(show => Rounds.cancelWinner(show, round.id));
 }
 
 function removeRound(round) {
   const isPlaying = Rounds.isRunning(view.show) && view.show.game.roundId === round.id;
-  const warning = isPlaying ? ' 진행 중인 추첨도 중단됩니다.' : round.winner ? ` ${round.winner.name}님의 당첨 기록도 지워집니다.` : '';
+  const warning = isPlaying ? ' 진행 중인 추첨도 중단됩니다.' : round.winner ? ` ${winnerNames(round)}님의 당첨 기록도 지워집니다.` : '';
   if (confirm(`${round.no}라운드(${round.prize})를 삭제할까요?${warning}`)) save(show => Rounds.remove(show, round.id));
 }
 
 // ---------- 라운드 수정 ----------
 const RoundEditor = {
   id: null,
+  opened: '',      // 창을 열 때 적혀 있던 당첨자들. 그대로면 당첨자는 건드리지 않는다
 
   open(round) {
+    const { game } = view.show, isHere = game?.roundId === round.id, names = Rounds.winnersOf(round).map(({ name }) => name);
     this.id = round.id;
-    const isOnStage = Rounds.isOnStage(view.show, round.id);
     $('editTitle').textContent = `${round.no}라운드 수정`;
     $('editProvider').value = round.provider || '';
     $('editPrize').value = round.prize;
-    $('editWinnerArea').hidden = !round.winner;
-    $('editWinner').value = round.winner?.name || '';
-    $('editWinner').disabled = !round.winner || isOnStage;
-    $('editWinnerHint').textContent = isOnStage ? '발표 중입니다. 당첨자는 다음 라운드로 넘어간 뒤 바꿀 수 있습니다.'
-      : '이름만 바뀌고 다시 추첨하지 않습니다. 다시 추첨하려면 당첨 취소를 누르세요.';
+    $('editCount').value = Math.max(Rounds.countOf(round), names.length);
+    $('editNames').replaceChildren(...new Set([...(isHere && game.participants || []), ...view.online].map(({ name }) => name)).values().map(name => new Option(name)));
+    this.fillNames(names);
+    this.opened = this.names().join('\n');
+    $('editWinnerHint').textContent = isHere && game.phase !== 'revealed' ? '진행 중인 라운드입니다. 이름을 넣고 저장하면 추첨을 멈추고 그대로 당첨으로 기록합니다.'
+      : isHere ? '발표 중인 라운드입니다. 당첨자를 바꾸면 발표 화면을 닫고 다음 라운드로 넘어갑니다.'
+      : names.length ? '기록만 바뀌고 다시 추첨하지 않습니다. 다시 추첨하려면 당첨 취소를 누르세요.' : '이름을 넣으면 추첨하지 않고 당첨으로 기록합니다. 비워 두면 나중에 추첨합니다.';
     $('editError').textContent = '';
     $('editDialog').showModal();
   },
 
+  names: () => [...$('editWinners').children].map(input => input.value.trim()).filter(Boolean),
+
+  // 당첨자 수만큼 이름 칸을 만든다. 수를 줄여도 적어 둔 이름은 앞에서부터 남긴다.
+  fillNames(names) {
+    $('editWinners').replaceChildren(...Array.from({ length: Number($('editCount').value) }, (_, i) => {
+      const input = make('input');
+      input.maxLength = NAME_MAX;
+      input.autocomplete = 'off';
+      input.value = names[i] || '';
+      input.setAttribute('list', 'editNames');
+      input.setAttribute('aria-label', `당첨자 ${i + 1}`);
+      input.setAttribute('aria-describedby', 'editWinnerHint');
+      return input;
+    }));
+  },
+
   async submit() {
-    const provider = $('editProvider').value.trim(), prize = $('editPrize').value.trim(), name = $('editWinner').value.trim();
-    const hasWinner = !$('editWinner').disabled;
+    const provider = $('editProvider').value.trim(), prize = $('editPrize').value.trim(), count = Number($('editCount').value), names = this.names();
     const tell = text => { $('editError').textContent = text; };
     tell('');
     if (!prize) return tell('경품을 입력해 주세요.');
-    if (hasWinner && !name) return tell('당첨자를 입력해 주세요.');
-    const person = view.online.find(p => nameKey(p.name) === nameKey(name));
-    const winner = hasWinner ? { id: person?.id || newId('m'), name } : undefined;
+    const winners = names.join('\n') === this.opened ? undefined
+      : names.map(name => ({ id: view.online.find(p => nameKey(p.name) === nameKey(name))?.id || newId('m'), name }));
     const id = this.id;
     if (busy) return tell('다른 내용을 저장하고 있습니다. 잠시 뒤 다시 눌러 주세요.');
-    if (await save(show => Rounds.edit(show, id, { provider, prize, winner }), tell)) $('editDialog').close();
+    if (await save(show => Rounds.edit(show, id, { provider, prize, count, winners }, store.now()), tell)) $('editDialog').close();
   },
 
   start() {
@@ -170,6 +196,7 @@ const RoundEditor = {
       event.preventDefault();
       this.submit();
     });
+    $('editCount').addEventListener('change', () => this.fillNames(this.names()));
     $('editCancel').addEventListener('click', () => $('editDialog').close());
   }
 };
@@ -356,7 +383,7 @@ function renderArchives() {
   $('archiveList').replaceChildren(...archives.map(archive => {
     const rounds = archive.rounds || [];
     const body = make('tbody', '', ...rounds.map(round => make('tr', '',
-      make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round))));
+      make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', prizeLabel(round)), makeWinnerCell(round))));
     const head = make('thead', '', make('tr', '', ...['번호', '제공자', '경품', '당첨자'].map(text => make('th', '', text))));
     return make('details', 'archive',
       make('summary', '', make('b', '', archive.title), make('small', '', `${winnerSummary(rounds)}, ${formatDate(archive.savedAt)} 저장`)),
@@ -387,6 +414,7 @@ function renderControls() {
   const hasPeople = canEdit && game.participants.length > 0;
   const isPicking = phase === 'picked' && !Stage.isPickFinished(game);
   const current = show.rounds[show.currentId];
+  limitGames(Rounds.countOf(show.rounds[game?.roundId]));
 
   const step = { idle: 1, recruiting: 1, ready: hasPeople ? 2 : 1, picked: isPicking ? 2 : 3, drawing: 4, revealed: 4 }[phase];
   [...$('steps').children].forEach((li, i) => li.setAttribute('aria-current', i + 1 === step ? 'step' : 'false'));
@@ -409,7 +437,7 @@ function renderControls() {
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
-  $('clearSpeech').hidden = !Speech.text();
+  $('clearSpeech').hidden = !Speech.texts().length;
   $('clearSpeech').disabled = locked;
   if (!busy) $('xmas').checked = Boolean(show.isXmas);
   $('xmas').disabled = locked;
@@ -440,7 +468,7 @@ function renderRounds() {
     }
     actions.append(makeButton('수정', () => RoundEditor.open(round)), makeButton('삭제', () => removeRound(round)));
     const row = make('tr', isCurrent ? 'current' : '',
-      make('td', 'no', RoundDrag.makeHandle(round)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round), make('td', '', actions));
+      make('td', 'no', RoundDrag.makeHandle(round)), make('td', '', round.provider || '-'), make('td', '', prizeLabel(round)), makeWinnerCell(round), make('td', '', actions));
     row.dataset.id = round.id;
     return row;
   }));
@@ -499,11 +527,12 @@ $('gateForm').addEventListener('submit', async event => {
 
 $('roundForm').addEventListener('submit', async event => {
   event.preventDefault();
-  const no = Number($('newNo').value), provider = $('newProvider').value.trim(), prize = $('newPrize').value.trim();
+  const no = Number($('newNo').value), provider = $('newProvider').value.trim(), prize = $('newPrize').value.trim(), count = Number($('newCount').value);
   if (!Number.isInteger(no) || no < 1 || !prize) { toast('라운드 번호와 경품을 입력해 주세요.'); return; }
   const id = newId('r');
-  if (!await save(show => Rounds.add(show, id, no, provider, prize))) return;
+  if (!await save(show => Rounds.add(show, id, no, provider, prize, count))) return;
   $('newProvider').value = $('newPrize').value = '';
+  $('newCount').value = 1;
   $('newProvider').focus();
   renderRounds();
 });
@@ -549,6 +578,7 @@ $('addPersonForm').addEventListener('submit', async event => {
 });
 renderGameHint();
 
+for (const id of ['newCount', 'editCount']) $(id).replaceChildren(...Array.from({ length: Rounds.MAX_WINNERS }, (_, i) => new Option(`${i + 1}명`, i + 1)));
 boot(async () => {
   $('name').value = savedName() || '관리자';
   if (!sessionStorage.getItem(SESSION_KEY) || !await store.isAdmin() || await enter($('name').value)) $('gate').hidden = false;
@@ -562,8 +592,8 @@ Chat.start();
 Speech.start();
 $('clearChat').addEventListener('click', clearChat);
 $('clearSpeech').addEventListener('click', async () => {
-  const messages = Chat.findSpeech(Speech.winner()?.id, Speech.text());
-  if (!await save(show => { if (show.game) delete show.game.speech; })) return;
+  const messages = Speech.texts().flatMap(({ uid, text }) => Chat.findSpeech(uid, text));
+  if (!await save(show => { if (show.game) { delete show.game.speech; delete show.game.speeches; } })) return;
   try {
     await Promise.all(messages.map(message => store.removeChat(message.n)));
   } catch (error) {

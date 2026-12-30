@@ -1,11 +1,13 @@
 // 달리기 게임. 사람들이 닉네임을 달고 달린다. 결승선 앞은 공개할 때까지 가려 둔다.
-// 공개하면 가림막이 걷히고, 1등이 가운데로 나오며 좋아한다.
+// 공개하면 가림막이 걷히고, 1등이 가운데로 나오며 좋아한다. 당첨자가 여럿이면 모두 결승선에 닿아 있다.
 GAMES.race = {
   title: '달리기',
   durationMs: 17000,
   revealMs: 2200,
+  isMulti: true,
 
-  create({ participants, winner, seed }) {
+  create({ participants, winner, more, seed }) {
+    const winners = GameTools.winnersOf({ winner, more }), isWinning = i => winners.includes(i);
     const RUN_MS = 16500;
     // 가림막은 모두 멈췄을 때 몸 전체가 가려지는 위치여야 한다.
     const CURTAIN_FROM = 0.68;
@@ -13,7 +15,7 @@ GAMES.race = {
     const runners = participants.map((_, i) => {
       const end = 0.86 + random() * 0.1;
       return {
-        end: i === winner ? 1 : end,
+        end: isWinning(i) ? 1 : end,
         stride: random() * Math.PI * 2,
         waves: [1, 2, 3, 5].map(k => ({ k, size: 0.24 * random(), phase: random() * Math.PI * 2 }))
       };
@@ -43,14 +45,12 @@ GAMES.race = {
         ctx.fillRect(finish, top, 3, bottom - top);
 
         // 우승자는 맨 위에 그려 겹쳐도 보이게 한다.
-        const order = runners.map((_, i) => i);
-        let hero = null;
-        if (isRevealed) order.push(...order.splice(winner, 1));
+        const all = runners.map((_, i) => i), order = isRevealed ? [...all.filter(i => !isWinning(i)), ...winners] : all, heroes = [];
         for (const i of order) {
           const runner = runners[i], x = start + (finish - start) * progress(runner, p);
           const ground = top + laneH * (i + 1) - Math.min(4, laneH * 0.06);
-          const isWinner = isRevealed && i === winner;
-          if (isWinner && near > 0) { hero = { x, ground, size }; continue; }
+          const isWinner = isRevealed && isWinning(i);
+          if (isWinner && near > 0) { heroes.push({ name: participants[i].name, color: GameTools.personColor(i), from: { x, ground, size } }); continue; }
           const pose = elapsed <= 0 ? 'ready' : isWinner ? 'cheer' : p < 1 ? 'run' : 'stop';
           const alpha = isRevealed && !isWinner ? 1 - 0.6 * opened : 1;
           ctx.globalAlpha = alpha;
@@ -75,10 +75,7 @@ GAMES.race = {
           GameTools.text(ctx, '?', (curtain + w) / 2, h / 2, Math.min(64, w * 0.14), '#a9cdc8');
           ctx.restore();
         }
-        if (hero) {
-          return GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
-            { name: participants[winner].name, color: GameTools.personColor(winner), from: hero, zoom, ms: revealedMs - 1000 });
-        }
+        if (heroes.length) return GameTools.heroes(ctx, { left: 0, top: 0, width: w, height: h }, { people: heroes, zoom, ms: revealedMs - 1000 });
       }
     };
   }

@@ -171,7 +171,8 @@ const MarbleRun = {
   },
 
   // ---------- 굴리기 ----------
-  createSim(count, seed, sectionCount) {
+  // goal: 뽑는 사람 수. 이만큼 들어오면 끝난다
+  createSim(count, seed, sectionCount, goal = 1) {
     const random = GameTools.random(seed);
     const { STEP, WIDTH, START_Y } = this;
     const r = count <= 12 ? 0.32 : count <= 25 ? 0.27 : 0.22;
@@ -198,7 +199,7 @@ const MarbleRun = {
     for (const p of course.pegs) register('pegs', p, p.y - p.radius, p.y + p.radius);
     for (const s of spinners) register('spinners', s, s.y - s.arm, s.y + s.arm);
 
-    const sim = { time: 0, course, r, marbles, spinners, finished: [], order: [...marbles], winner: null, camera: START_Y, prevCamera: START_Y };
+    const sim = { time: 0, course, r, marbles, spinners, finished: [], order: [...marbles], winner: null, winners: null, camera: START_Y, prevCamera: START_Y };
 
     // 구슬을 (x, y)에서 밀어낸다. 닿은 면이 (sx, sy)로 움직이고 있으면 그만큼 함께 튕긴다.
     function bounce(m, x, y, reach, bounciness, sx = 0, sy = 0, kick = 0) {
@@ -301,10 +302,12 @@ const MarbleRun = {
       const arrived = marbles.filter(m => !m.rank && m.y > course.finish).sort((a, b) => b.y - a.y || a.id - b.id);
       for (const m of arrived) { sim.finished.push(m); m.rank = sim.finished.length; }
       if (sim.winner === null && sim.finished.length) sim.winner = sim.finished[0].id;
+      if (!sim.winners && sim.finished.length >= goal) sim.winners = sim.finished.slice(0, goal).map(m => m.id);
       sim.order.sort((a, b) => (a.rank || 999) - (b.rank || 999) || b.y - a.y || a.id - b.id);
 
       // 카메라는 1등을 부드럽게 따라간다. 들어온 뒤에는 결승선에 머문다.
-      const target = sim.winner === null ? sim.order[0].y : course.finish;
+      // 여럿을 뽑으면, 결승선이 보이는 만큼만 되돌아가 다음에 들어올 구슬을 비춘다.
+      const target = sim.winner === null ? sim.order[0].y : sim.winners ? course.finish : Math.min(course.finish, Math.max(course.finish - 3, sim.order[sim.finished.length].y));
       sim.prevCamera = sim.camera;
       sim.camera += (target - sim.camera) * 4 * STEP;
     };
@@ -314,26 +317,26 @@ const MarbleRun = {
 
   // 몇 판을 미리 굴려 보고, 길이가 적당하고 막판까지 접전인 판을 고른다. 같은 seed면 항상 같은 판이다.
   plans: new Map(),
-  plan(count, seed) {
-    const key = count + '/' + seed;
+  plan(count, seed, goal = 1) {
+    const key = [count, seed, goal].join('/');
     if (this.plans.has(key)) return this.plans.get(key);
     const LIMIT = 42, [MIN, MAX] = this.SECONDS;
     let best = null, sections = 8;
     for (let i = 0; i < (count <= 10 ? 24 : 12); i++) {
       const simSeed = (seed + i * 7919) >>> 0;
-      const sim = this.createSim(count, simSeed, sections);
+      const sim = this.createSim(count, simSeed, sections, goal);
       const leaders = [];
       let steps = 0;
-      while (sim.winner === null && sim.time < 150) {
+      while (!sim.winners && sim.time < 150) {
         sim.step();
-        if (steps++ % 60 === 0) leaders.push(sim.order[0].id);
+        if (steps++ % 60 === 0) leaders.push(sim.order[goal - 1].id);
       }
       const seconds = steps * this.STEP;
       const changes = leaders.slice(Math.floor(leaders.length * 0.6)).filter((id, j, list) => j && id !== list[j - 1]).length;
-      const gap = count > 1 ? sim.course.finish - sim.order[1].y : 0;
+      const gap = count > goal ? sim.course.finish - sim.order[goal].y : 0;   // 아깝게 떨어진 구슬이 뒤처진 거리
       const penalty = Math.max(0, MIN - seconds) * 8 + Math.max(0, seconds - MAX) * 8 + (seconds > LIMIT ? 1000 : 0)
         + (count > 1 ? Math.max(0, 3 - changes) * 2 + Math.max(0, gap - 2) : 0);
-      if (!best || penalty < best.penalty) best = { simSeed, sections, steps, winner: sim.winner, penalty, seconds };
+      if (!best || penalty < best.penalty) best = { simSeed, sections, steps, winners: sim.winners || sim.order.slice(0, goal).map(m => m.id), penalty, seconds };
       if (penalty === 0 || (i >= 5 && penalty < 8 && seconds >= MIN && seconds <= MAX)) break;
       // 길이가 맞지 않으면 다음 판의 장애물 수를 조절한다.
       if (seconds < MIN || seconds > MAX) sections = Math.max(3, Math.min(20, Math.round(sections * (MIN + MAX) / 2 / seconds)));
@@ -342,8 +345,8 @@ const MarbleRun = {
     return best;
   },
 
-  durationMs(count, seed) {
-    return this.START_MS + this.runMs(this.plan(count, seed).steps * this.STEP * 1000) + this.OUTRO_MS;
+  durationMs(count, seed, goal) {
+    return this.START_MS + this.runMs(this.plan(count, seed, goal).steps * this.STEP * 1000) + this.OUTRO_MS;
   },
 
   // 느려지는 구간까지 넣은, 출발부터 결승까지 걸리는 시간. finish: 보통 속도로 굴릴 때 걸리는 시간
@@ -363,11 +366,12 @@ const MarbleRun = {
   // ---------- 그리기 ----------
   color: i => GameTools.personColor(i),
 
-  createScene({ participants, winner, seed }) {
+  createScene(game) {
+    const { participants, seed } = game, winners = GameTools.winnersOf(game), goal = GameTools.goalOf(game), winning = new Set(winners);
     const { WIDTH, START_Y, INTRO_MS, START_MS } = this;
     const STEP_MS = this.STEP * 1000;
-    const count = participants.length, plan = this.plan(count, seed);
-    const sim = this.createSim(count, plan.simSeed, plan.sections);
+    const count = participants.length, plan = this.plan(count, seed, goal);
+    const sim = this.createSim(count, plan.simSeed, plan.sections, goal);
     const { course, r } = sim;
     const totalSteps = plan.steps + Math.floor(this.AFTER_MS / STEP_MS);
     const finishMs = this.runMs(plan.steps * STEP_MS);
@@ -380,10 +384,10 @@ const MarbleRun = {
       const j = Math.floor(dice() * (i + 1));
       [personAt[i], personAt[j]] = [personAt[j], personAt[i]];
     }
-    if (winner !== undefined) {
-      const seat = personAt.indexOf(winner);
-      [personAt[seat], personAt[plan.winner]] = [personAt[plan.winner], personAt[seat]];
-    }
+    winners.forEach((person, i) => {
+      const seat = personAt.indexOf(person);
+      [personAt[seat], personAt[plan.winners[i]]] = [personAt[plan.winners[i]], personAt[seat]];
+    });
     const clamp = v => Math.max(0, Math.min(1, v));
     const mix = (a, b, v) => a + (b - a) * v;
     let steps = 0, farthest = START_Y;   // farthest: 1등이 지금까지 가장 멀리 간 곳
@@ -485,20 +489,20 @@ const MarbleRun = {
         }
 
         // 구슬과 닉네임. 앞선 구슬을 나중에 그려 위에 보이게 한다.
-        const isStarted = winner !== undefined;
+        const isStarted = winners.length > 0;
         const spots = sim.order.map((m, place) => {
           const person = isStarted ? personAt[m.id] : m.id;
           const x = mix(m.px, m.x, part), y = mix(m.py, m.y, part), from = waiting[person];
           return { person, place, x: toX(mix(from.x, x, isStarted ? move : 1)), y: toY(mix(from.y, y, isStarted ? move : 1)) };
         }).filter(({ y }) => y > -unit && y < h + unit).reverse();
         // 당첨자가 가운데로 나오기 시작하면 그 구슬은 그리지 않는다.
-        const isOut = person => isRevealed && revealedMs > 0 && person === winner;
+        const isOut = person => isRevealed && revealedMs > 0 && winning.has(person);
         for (const { person, x, y } of spots) if (!isOut(person)) ball(ctx, x, y, r * unit, this.color(person));
         const tagSize = Math.max(9, Math.min(15, unit * (count <= 12 ? 0.32 : 0.27)));
         const isRunning = elapsed > START_MS;
         for (const { person, place, x, y } of spots) {
           if (isOut(person)) continue;
-          const isLeader = ranked > 0 && place === 0;
+          const isLeader = ranked > 0 && place < goal;
           if (isLeader) {
             ctx.globalAlpha = ranked;
             ctx.beginPath();
@@ -519,9 +523,9 @@ const MarbleRun = {
           GameTools.box(ctx, 6, 6, boardW, shown.length * rowH + 8, 8, '#0b1f1dcc');
           shown.forEach((m, i) => {
             const person = personAt[m.id], y = 10 + rowH * (i + 0.5);
-            GameTools.text(ctx, String(i + 1), 17, y, 12, i ? '#a9cdc8' : '#ffd36b');
+            GameTools.text(ctx, String(i + 1), 17, y, 12, i >= goal ? '#a9cdc8' : '#ffd36b');
             GameTools.ball(ctx, 30, y, 4.5, this.color(person));
-            GameTools.name(ctx, participants[person].name, 38 + (boardW - 40) / 2, y, boardW - 42, rowH - 4, i ? '#fff' : '#ffd36b', 12);
+            GameTools.name(ctx, participants[person].name, 38 + (boardW - 40) / 2, y, boardW - 42, rowH - 4, i >= goal ? '#fff' : '#ffd36b', 12);
           });
           ctx.globalAlpha = 1;
           const mapTop = 12, mapH = h - 24, mapX = w - 9;
@@ -537,19 +541,20 @@ const MarbleRun = {
         // 1등이 들어온 순간 폭죽이 터지고, 이어서 당첨자가 가운데로 나온다.
         let head;
         const cheerMs = runMs - finishMs;
-        if (sim.winner !== null && isStarted && cheerMs > 0) {
+        if (sim.winners && isStarted && cheerMs > 0) {
           const near = isRevealed ? clamp(revealedMs / 700) : 0, zoom = near * near * (3 - 2 * near);
           if (zoom === 0) GameTools.popper(ctx, w, h, cheerMs);
           else {
-            const spot = spots.find(({ person }) => person === winner) || { x: w / 2, y: h };
-            head = GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h }, {
-              name: participants[winner].name, color: this.color(winner), from: { x: spot.x, ground: spot.y, size: r * unit * 2 }, zoom, ms: cheerMs, shade: 0.75
+            const people = winners.map(winner => {
+              const spot = spots.find(({ person }) => person === winner) || { x: w / 2, y: h };
+              return { name: participants[winner].name, color: this.color(winner), from: { x: spot.x, ground: spot.y, size: r * unit * 2 } };
             });
+            head = GameTools.heroes(ctx, { left: 0, top: 0, width: w, height: h }, { people, zoom, ms: cheerMs, shade: 0.75 });
           }
           // 1등! 글자는 톡 튀어나왔다가, 당첨자가 나오면 사라진다.
           const p = clamp(cheerMs / 300), size = Math.min(w, h) * 0.2 * (0.5 + 0.5 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62));
           ctx.globalAlpha = p * (1 - zoom);
-          GameTools.tag(ctx, '1등!', w / 2, h * 0.3, size, w, true);
+          GameTools.tag(ctx, goal > 1 ? '당첨!' : '1등!', w / 2, h * 0.3, size, w, true);
           ctx.globalAlpha = 1;
         }
         ctx.restore();
@@ -563,6 +568,7 @@ GAMES.marble = {
   title: '마블 룰렛',
   autoReveal: true,
   revealMs: MarbleRun.REVEAL_MS,
-  durationMs: (count, seed) => MarbleRun.durationMs(count, seed),
+  durationMs: (count, seed, goal) => MarbleRun.durationMs(count, seed, goal),
+  isMulti: true,
   create: game => MarbleRun.createScene(game)
 };

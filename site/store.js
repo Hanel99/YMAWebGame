@@ -8,7 +8,7 @@
 //   mutate(change)             관리자만. 최신 show를 change로 고쳐 저장. 실패 이유 또는 ''를 돌려준다
 //   watchArchives(onChange, onError) / saveArchive(id, archive)   관리자만. 행사별 최종본. null을 저장하면 삭제
 //   sendChat(name, text)       채팅. 최근 CHAT_MAX개만 남는다.  removeChat(n) / clearChat()은 관리자만
-//   saveSpeech(text)           당첨자의 한마디. 발표 중인 게임의 당첨자만
+//   saveSpeech(text, isFirst)  당첨자의 한마디. 발표 중인 게임의 당첨자만. 여럿이면 첫 당첨자인지 알려 준다
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
 const ROOM_PATH = 'rooms/MAIN';
@@ -171,9 +171,9 @@ async function createFirebaseStore(config) {
     },
     removeChat: n => db.remove(at(`${ROOM_PATH}/chat/items/${chatSlot(n)}`)),
     clearChat: () => db.remove(at(ROOM_PATH + '/chat/items')),
-    async saveSpeech(text) {
+    async saveSpeech(text, isFirst = true) {
       if (!connected) throw new Error('OFFLINE');
-      await db.set(at(ROOM_PATH + '/show/game/speech'), text);
+      await db.set(at(`${ROOM_PATH}/show/game/${isFirst ? 'speech' : 'speeches/' + user.uid}`), text);
     }
   };
 }
@@ -276,9 +276,9 @@ function createPracticeStore() {
       write(KEY.chat, chat);
     },
     clearChat: async () => write(KEY.chat, { next: read(KEY.chat).next || 0 }),
-    async saveSpeech(text) {
+    async saveSpeech(text, isFirst = true) {
       const show = read(KEY.show);
-      if (show.game?.phase === 'revealed') write(KEY.show, { ...show, game: { ...show.game, speech: text } });
+      if (show.game?.phase === 'revealed') write(KEY.show, { ...show, game: { ...show.game, ...(isFirst ? { speech: text } : { speeches: { ...show.game.speeches, [me]: text } }) } });
     }
   };
 }

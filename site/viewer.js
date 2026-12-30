@@ -22,10 +22,10 @@ function render() {
   WinnerTabs.renderPeople();
   const rounds = Rounds.sorted(view.show);
   $('winnerCount').textContent = winnerSummary(rounds);
-  $('drawerCount').textContent = rounds.filter(round => round.winner).length;
+  $('drawerCount').textContent = rounds.reduce((sum, round) => sum + Rounds.winnersOf(round).length, 0);
   $('noRounds').hidden = rounds.length > 0;
   $('roundRows').replaceChildren(...rounds.map(round => make('tr', round.id === view.show.currentId ? 'current' : '',
-    make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round))));
+    make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', prizeLabel(round)), makeWinnerCell(round))));
 }
 
 // 오른쪽 당첨자 서랍. 펼친 상태를 기억한다.

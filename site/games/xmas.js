@@ -13,22 +13,25 @@ const Xmas = {
   //   isRing: 둥글게 도는 게임. 이웃한 순서를 지키려고 자리를 섞지 않고 돌려서 맞춘다
   //   prepare({ plan, count, random, personOf, seatOf, winner }): 누가 어느 자리인지 알아야 정할 수 있는 것을 plan에 더한다.
   //     시작하기 전(winner가 없을 때)에도 불리므로, 그때 보이는 것은 winner에 따라 달라지지 않아야 한다
+  // isMulti: 당첨자가 여럿일 수 있는 게임. plan이 셋째 값으로 뽑는 사람 수(goal)를 받고, 이긴 자리들을 winners로 돌려준다. isMoved에는 goal을 받는 함수를 넣어도 된다
   // isHeld: 마지막에 공개를 기다리는 게임. 혼자면 겨룰 상대가 없어 기다리지 않는다
-  game({ title, isHeld = false, isMoved = false, isCounted = false, isRing = false, prepare, plan, draw }) {
-    const startMs = () => (isMoved ? GameKit.INTRO_MS : 0) + (isCounted ? GameTools.COUNTDOWN_MS : GameKit.LEAD_MS);
-    const planOf = GameKit.memo((count, seed) => {
-      const made = { openMs: 0, ...plan(count, GameTools.random(seed)) };
+  game({ title, isHeld = false, isMoved = false, isCounted = false, isRing = false, isMulti = false, prepare, plan, draw }) {
+    const hasMove = goal => typeof isMoved === 'function' ? isMoved(goal) : isMoved, startMs = goal => (hasMove(goal) ? GameKit.INTRO_MS : 0) + (isCounted ? GameTools.COUNTDOWN_MS : GameKit.LEAD_MS);
+    const planOf = GameKit.memo((count, seed, goal = 1) => {
+      const made = { openMs: 0, ...plan(count, GameTools.random(seed), goal) };
       return count < 2 || !isHeld ? { ...made, finishMs: made.finishMs + made.openMs, openMs: 0 } : made;
     });
     return {
       title,
       isXmas: true,
+      isMulti,
       autoReveal: isHeld ? count => count < 2 : true,
-      revealMs: (count, seed) => { const { openMs } = planOf(count, seed); return openMs ? openMs + 1500 : GameKit.REVEAL_MS; },
-      durationMs: (count, seed) => { const { finishMs, openMs } = planOf(count, seed); return startMs() + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
-      create: ({ participants, winner, seed }) => {
-        const count = participants.length, base = planOf(count, seed), { finishMs, openMs } = base, START_MS = startMs();
-        const personAt = !isRing ? GameKit.seat(count, seed, winner, base.winner) : participants.map((_, seat) => (seat + (winner === undefined ? 0 : winner - base.winner + count)) % count);
+      revealMs: (count, seed, goal) => { const { openMs } = planOf(count, seed, goal); return openMs ? openMs + 1500 : GameKit.REVEAL_MS; },
+      durationMs: (count, seed, goal) => { const { finishMs, openMs } = planOf(count, seed, goal); return startMs(goal) + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
+      create: game => {
+        const { participants, winner, seed } = game, winners = GameTools.winnersOf(game), goal = GameTools.goalOf(game), isMoving = hasMove(goal);
+        const count = participants.length, base = planOf(count, seed, goal), { finishMs, openMs } = base, START_MS = startMs(goal);
+        const personAt = goal > 1 ? isRing ? GameKit.swapIn(count, winners, base.winners) : GameKit.seat(count, seed, winners, base.winners) : !isRing ? GameKit.seat(count, seed, winner, base.winner) : participants.map((_, seat) => (seat + (winner === undefined ? 0 : winner - base.winner + count)) % count);
         const personOf = seat => personAt[seat], inOrder = seats => [...seats].sort((a, b) => personAt[a] - personAt[b]);
         const made = prepare ? { ...base, ...prepare({ plan: base, count, random: GameTools.random(seed ^ 0x6a09e667), personOf, seatOf: person => personAt.indexOf(person), winner }) } : base;
         const stages = made.stages?.map(({ at, seats }) => ({ at, seats: inOrder(seats) }));   // 남은 사람끼리는 늘 참가자 순서로 선다
@@ -36,17 +39,17 @@ const Xmas = {
           draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
             const played = Math.max(0, elapsed - START_MS), t = openMs ? Math.min(played, finishMs) + (isRevealed ? Math.min(revealedMs, openMs) : 0) : played;
             const isWaiting = openMs > 0 && !isRevealed && played >= finishMs, outMs = Math.max(0, revealedMs - openMs), isOut = GameKit.isOut(isRevealed, outMs);
-            let from = { x: w / 2, ground: h * 0.7, size: h * 0.1 };
+            const froms = new Map();
             const s = {
-              ctx, w, h, t, count, elapsed, isWaiting, plan: made, startMs: START_MS, isStarted: winner !== undefined, move: isMoved ? GameKit.smooth(elapsed / (GameKit.INTRO_MS - 200)) : 1,
+              ctx, w, h, t, count, elapsed, isWaiting, plan: made, startMs: START_MS, isStarted: winner !== undefined, move: isMoving ? GameKit.smooth(elapsed / (GameKit.INTRO_MS - 200)) : 1,
               shown: isWaiting ? performance.now() : elapsed + (isRevealed ? revealedMs : 0),
               isDone: t >= finishMs + openMs,
               personOf, inOrder,
               name: seat => participants[personAt[seat]].name,
               color: seat => GameKit.color(personAt[seat]),
-              isGone: seat => isOut && personAt[seat] === winner,
+              isGone: seat => isOut && winners.includes(personAt[seat]),
               // 당첨자가 가운데로 나오기 시작할 자리
-              mark: (seat, x, ground, size) => { if (personAt[seat] === winner) from = { x, ground, size }; },
+              mark: (seat, x, ground, size) => { froms.set(personAt[seat], { x, ground, size }); },
               tag: (seat, x, y, size, isFull = false) => { if (!s.isGone(seat)) GameTools.tag(ctx, s.name(seat), x, y, size, w, isFull); },
               // 산타 모자를 쓴 사람
               person: (seat, x, ground, size, { pose = 'ready', stride = 0, isLeft = false, turn = 0, alpha = 1, color = s.color(seat) } = {}) => {
@@ -79,10 +82,11 @@ const Xmas = {
               draw(s);
               ctx.restore();
               ctx.globalAlpha = 1;
-              if (isCounted && winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - (isMoved ? GameKit.INTRO_MS : 0));
+              if (isCounted && winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - (isMoving ? GameKit.INTRO_MS : 0));
               if (winner === undefined) return undefined;
               return GameKit.finale(ctx, w, h, {
-                ms: openMs ? (outMs > 0 ? 300 : 0) : t - finishMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from,
+                ms: openMs ? (outMs > 0 ? 300 : 0) : t - finishMs, isRevealed, revealedMs: outMs,
+                people: winners.map(person => ({ name: participants[person].name, color: GameKit.color(person), from: froms.get(person) || { x: w / 2, ground: h * 0.7, size: h * 0.1 } })),
                 carry: size => { Xmas.hat(ctx, size); Xmas.gift(ctx, 0, -size * 1.27, size * 0.36, Xmas.RED); }
               });
             });

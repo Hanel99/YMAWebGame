@@ -25,6 +25,12 @@
             "speech": {
               ".write": "auth != null && newData.exists() && root.child('rooms/MAIN/show/game/phase').val() === 'revealed' && root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/id').val() === auth.uid",
               ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+            },
+            "speeches": {
+              "$uid": {
+                ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('rooms/MAIN/show/game/phase').val() === 'revealed' && (root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/more/0/id').val() === auth.uid || root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/more/1/id').val() === auth.uid || root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/more/2/id').val() === auth.uid || root.child('rooms/MAIN/show/rounds/' + root.child('rooms/MAIN/show/game/roundId').val() + '/winner/more/3/id').val() === auth.uid)",
+                ".validate": "newData.isString() && newData.val().length >= 1 && newData.val().length <= 60"
+              }
             }
           }
         },

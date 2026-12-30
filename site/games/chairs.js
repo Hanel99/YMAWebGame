@@ -33,14 +33,16 @@ const GiftChairs = {
 GAMES.chairs = Xmas.game({
   title: '선물 의자 뺏기',
   isRing: true,
-  plan: (count, random) => {
+  isMulti: true,
+  isMoved: goal => goal > 1,   // 여럿을 뽑을 때는 돌려 맞출 수 없어, 몇 명이 먼저 자리를 바꾼다
+  plan: (count, random, goal) => {
     const rounds = [];
     let seats = Array.from({ length: count }, (_, i) => i), at = 0, turn0 = 0;
-    while (seats.length > 1) {
-      const n = seats.length, k = n <= 4 ? n - 1 : Math.max(3, Math.round(n * 0.55));
+    while (seats.length > goal) {
+      const n = seats.length, k = Math.max(goal, n <= 4 ? n - 1 : Math.max(3, Math.round(n * 0.55))), isLast = k === goal;
       // 누가 더 가까운지 눈에 보이는 곳에서 멈춘다. 마지막 둘은 너무 뻔하지 않게 한다.
-      const wanted = n === 2 ? 0.14 + random() * 0.16 : 0.5, stop = Xmas.best(16, () => {
-        const walkMs = (n === 2 ? 4000 : 1700) + random() * 1200, turns = walkMs * (n === 2 ? 0.00036 : 0.00017), { near, margin } = GiftChairs.settle(turn0 + turns, n, k);
+      const wanted = isLast ? 0.14 + random() * 0.16 : 0.5, stop = Xmas.best(16, () => {
+        const walkMs = (isLast ? 4000 : 1700) + random() * 1200, turns = walkMs * (isLast ? 0.00036 : 0.00017), { near, margin } = GiftChairs.settle(turn0 + turns, n, k);
         return { walkMs, turns, near, penalty: Math.abs(wanted - margin) };
       });
       const stay = stop.near.map(i => seats[i]);   // stay[j] = 상자 j에 앉는 사람
@@ -49,7 +51,7 @@ GAMES.chairs = Xmas.game({
       turn0 = GiftChairs.turnOf(0, k);   // 앉은 상자 바로 바깥에서 다시 돌기 시작한다
       seats = stay;
     }
-    return { rounds, winner: seats[0], finishMs: count < 2 ? 1500 : at - 500 };
+    return { rounds, goal, winner: seats[0], winners: seats, finishMs: count <= goal ? 1500 : at - 500 };
   },
 
   draw(s) {
@@ -64,10 +66,14 @@ GAMES.chairs = Xmas.game({
     ctx.strokeStyle = '#c99a4a';
     ctx.stroke();
     for (const x of [0.07, 0.93]) Xmas.tree(ctx, w * x, h * 0.24, h * 0.2);
-    if (!round) { const size = h * 0.2; s.person(0, w / 2, h * 0.6, size, { pose: s.isDone ? 'cheer' : 'ready' }); Xmas.gift(ctx, w / 2 + size * 0.6, h * 0.57, size * 0.4); s.tag(0, w / 2, h * 0.64, 18, true); return; }
+    if (!round) {   // 겨룰 필요가 없다. 모두 당첨이다
+      const size = Math.min(h * 0.2, w / count * 0.7);
+      for (let seat = 0; seat < count; seat++) { const x = w * (s.personOf(seat) + 0.5) / count; s.person(seat, x, h * 0.6, size, { pose: s.isDone ? 'cheer' : 'ready' }); Xmas.gift(ctx, x + size * 0.6, h * 0.57, size * 0.4); s.tag(seat, x, h * 0.64, count > 1 ? 14 : 18, true); }
+      return;
+    }
     const inRound = t - round.at, n = round.seats.length, walk = GameKit.clamp((inRound - GATHER_MS) / round.walkMs), stopMs = inRound - GATHER_MS - round.walkMs, isStop = stopMs >= 0, dash = GameKit.smooth(stopMs / DASH_MS), prev = plan.rounds[k - 1];
     // 첫 판은 처음 선 자리에서 걷기 시작해 정해진 곳에서 멈춘다. 너무 조금만 걷게 되면 반대쪽으로 돈다.
-    const shift = prev ? 0 : s.personOf(0) / n, rest = ((round.turns - shift) % 1 + 1) % 1, turns = prev ? round.turns : rest >= 0.2 && rest <= 0.6 || rest > 0.8 ? rest : rest - 1;
+    const shift = prev || plan.goal > 1 ? 0 : s.personOf(0) / n, rest = ((round.turns - shift) % 1 + 1) % 1, turns = prev ? round.turns : rest >= 0.2 && rest <= 0.6 || rest > 0.8 ? rest : rest - 1;
     const sized = GiftChairs.ring(w, h, 0, n).size, chairs = Array.from({ length: round.k }, (_, j) => GiftChairs.chair(w, h, j, round.k, sized)), sitOn = c => ({ x: c.x, y: c.y - c.size * 0.62 });
     const list = chairs.map((c, j) => ({ y: c.y, draw: () => Xmas.gift(ctx, c.x, c.y - c.size * 0.5, c.size, Xmas.GIFTS[j % 5]) }));
     const names = [];
@@ -77,6 +83,12 @@ GAMES.chairs = Xmas.game({
       if (prev && inRound < GATHER_MS) {
         const size = GiftChairs.ring(w, h, 0, prev.seats.length).size;
         at = s.blend({ ...sitOn(GiftChairs.chair(w, h, i, prev.k, size)), size }, ring, GameKit.smooth(inRound / GATHER_MS));
+      }
+      if (!prev && s.move < 1) {   // 여럿을 뽑을 때, 처음 선 곳에서 제자리로 간다
+        const own = GiftChairs.ring(w, h, s.personOf(seat) / n, n);
+        at = s.blend(own, ring, s.move);
+        isLeft = ring.x < own.x;
+        isRunning = s.move > 0 && s.personOf(seat) !== seat;
       }
       if (isStop) {
         if (isStay) {
@@ -109,6 +121,6 @@ GAMES.chairs = Xmas.game({
     GameKit.badge(ctx, `남은 사람 ${isStop && dash >= 1 ? round.k : n}명`);
     GameKit.badge(ctx, `상자 ${round.k}개`, 8, 40);
     GameKit.pop(ctx, w, h * 0.5, '멈춤!', Math.min(w, h) * 0.12, stopMs, 800);
-    if (n === 2) GameKit.pop(ctx, w, h * 0.08, '마지막 상자 하나!', Math.min(w, h) * 0.09, inRound, 1700);
+    if (round.k === plan.goal) GameKit.pop(ctx, w, h * 0.08, plan.goal > 1 ? `마지막 상자 ${plan.goal}개!` : '마지막 상자 하나!', Math.min(w, h) * 0.09, inRound, 1700);
   }
 });

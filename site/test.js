@@ -3,6 +3,7 @@ const TestPage = {
   // 길이가 다양한 닉네임. 모자라면 번호를 붙여 다시 쓴다.
   NAMES: ['연모아', '김', '바지락왕', '열글자를꽉채운닉네임', 'Mango', '하늘', '감자튀김조아', 'WWWWWWWWWW', '두부', '산타할아버지'],
   MAX_COUNT: 50,
+  SPEAK_MS: 4500,   // 당첨자가 여럿이면 말풍선이 이만큼씩 돌아간다
   SPEECH: '감사합니다! 잘 쓸게요',
   TYPING_MS: 1500,  // 공개 연출이 끝난 뒤 한마디를 쓰는 척하는 시간
 
@@ -28,7 +29,7 @@ const TestPage = {
       return group;
     }));
     this.readAddress();
-    for (const id of ['game', 'count', 'winner', 'seed']) $(id).addEventListener('change', () => this.setUp());
+    for (const id of ['game', 'count', 'goal', 'winner', 'seed']) $(id).addEventListener('change', () => this.setUp());
     for (const id of ['speed', 'xmas']) $(id).addEventListener('change', () => this.saveAddress());
     $('play').addEventListener('click', () => this.togglePlay());
     $('restart').addEventListener('click', () => { this.seek(0); this.isPlaying = true; });
@@ -53,6 +54,8 @@ const TestPage = {
     const saved = new URLSearchParams(location.hash.slice(1));
     $('game').value = GAMES[saved.get('game')] ? saved.get('game') : Object.keys(GAMES)[0];
     $('count').value = saved.get('count') || 10;
+    $('goal').value = saved.get('goal') || '1';
+    if ($('goal').selectedIndex < 0) $('goal').value = '1';
     this.fillWinners();
     $('winner').value = saved.get('winner') || '';
     if ($('winner').selectedIndex < 0) $('winner').value = '';
@@ -64,7 +67,7 @@ const TestPage = {
   },
 
   saveAddress() {
-    const values = ['game', 'count', 'winner', 'seed', 'speed', 'speech'].map(id => [id, $(id).value]);
+    const values = ['game', 'count', 'goal', 'winner', 'seed', 'speed', 'speech'].map(id => [id, $(id).value]);
     if ($('xmas').checked) values.push(['xmas', '1']);
     history.replaceState(null, '', '#' + new URLSearchParams(values));
   },
@@ -96,7 +99,12 @@ const TestPage = {
     const winner = $('winner').value === ''
       ? Math.floor(GameTools.random(seed ^ 0x2f6e2b1)() * participants.length)
       : Number($('winner').value);
-    this.game = { type: $('game').value, participants, seed, winner };
+    // 나머지 당첨자는 늘 무작위다.
+    const { isMulti } = GAMES[$('game').value], winnerCount = isMulti ? Number($('goal').value) : 1;
+    const random = GameTools.random(seed ^ 0x7c3a51), left = participants.map((_, i) => i).filter(i => i !== winner), more = [];
+    while (left.length && more.length < winnerCount - 1) more.push(left.splice(Math.floor(random() * left.length), 1)[0]);
+    $('goal').disabled = !isMulti;
+    this.game = { type: $('game').value, participants, seed, winnerCount, winner, more };
     GameTools.setPeople(participants);
     $('stageCount').textContent = `참가자 ${participants.length}명`;
     const { title, sceneTitle } = GAMES[this.game.type];
@@ -162,8 +170,8 @@ const TestPage = {
     const key = isStarted ? 'started' : 'ready';
     // 장면은 앞으로만 계산되므로, 되돌릴 때는 새로 만든다.
     if (!this.scene || this.sceneKey !== key || this.elapsed < this.drawnAt) {
-      const { type, participants, seed, winner } = this.game;
-      this.scene = GAMES[type].create(isStarted ? { type, participants, seed, winner } : { type, participants, seed });
+      const { winner, more, ...ready } = this.game;
+      this.scene = GAMES[ready.type].create(isStarted ? this.game : ready);
       this.sceneKey = key;
     }
     this.drawnAt = this.elapsed;
@@ -184,14 +192,15 @@ const TestPage = {
     if (!head || !text || this.revealedMs < revealLength(this.game)) return;
     if (!this.readyAt) this.readyAt = now;
     const showAt = Math.max(this.readyAt + this.TYPING_MS, this.speechAt + 1000);
-    GameTools.bubble(ctx, width, head, now < showAt ? null : text, now < showAt ? now - this.readyAt : now - showAt);
+    const heads = [head].flat();   // 여럿이면 돌아가며 말한다
+    GameTools.bubble(ctx, width, heads[Math.floor(Math.max(0, now - showAt) / this.SPEAK_MS) % heads.length], now < showAt ? null : text, now < showAt ? now - this.readyAt : now - showAt);
   },
 
   showStatus() {
     const set = (id, text) => { if ($(id).textContent !== text) $(id).textContent = text; };
     const isEnd = this.elapsed >= this.duration;
     const isRevealing = this.isRevealed && this.revealedMs < revealLength(this.game);
-    set('message', this.pick ? '이번 게임은?' : isRevealing ? '당첨자를 공개합니다!' : this.isRevealed ? `당첨자는 ${this.game.participants[this.game.winner].name}님입니다`
+    set('message', this.pick ? '이번 게임은?' : isRevealing ? '당첨자를 공개합니다!' : this.isRevealed ? `당첨자는 ${GameTools.winnersOf(this.game).map(i => this.game.participants[i].name).join(', ')}님입니다`
       : isEnd ? '추첨이 끝났습니다. 당첨자를 공개해 보세요' : this.elapsed > 0 ? '추첨하고 있습니다' : '시작 전 화면입니다');
     set('play', this.isPlaying ? '일시정지' : isEnd ? '다시 재생' : '재생');
     set('timeText', `${(this.elapsed / 1000).toFixed(1)}초 / ${(this.duration / 1000).toFixed(1)}초`);

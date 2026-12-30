@@ -1,7 +1,8 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game, speed, colors }
+// show = { rounds: { id: { no, provider, prize, count, winner } }, currentId, game, speed, colors }
+// count: 뽑는 사람 수(없으면 1). winner = { id, name, total, at, more }: 여럿이면 첫 당첨자 말고 나머지는 more([{ id, name }])에 있다. winnersOf로 읽는다.
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
-// game.speech: 당첨자의 한마디. 발표한 동안만 있고, 다음으로 넘어가면 game과 함께 사라진다.
+// game.speech: 첫 당첨자의 한마디, game.speeches: { 사람ID: 나머지 당첨자의 한마디 }. 발표한 동안만 있고, 다음으로 넘어가면 game과 함께 사라진다.
 //
 // 바꾸는 함수는 show를 직접 고치고, 할 수 없으면 이유(문자열)를 돌려준다.
 const nameKey = name => name.normalize('NFKC').trim().toLowerCase();
@@ -21,6 +22,10 @@ const Rounds = {
     return Boolean(show.game) && show.game.phase !== 'revealed';
   },
 
+  MAX_WINNERS: 5,
+  countOf: round => round?.count || 1,
+  winnersOf: round => round?.winner ? [round.winner, ...(round.winner.more || [])] : [],
+
   // 아직 당첨자가 없는 라운드 중 번호가 가장 빠른 것
   nextId(show) {
     return this.sorted(show).find(round => !round.winner)?.id ?? null;
@@ -30,10 +35,11 @@ const Rounds = {
   winnersByPerson(show) {
     const people = new Map();
     for (const round of this.sorted(show)) {
-      if (!round.winner) continue;
-      const key = nameKey(round.winner.name);
-      if (!people.has(key)) people.set(key, { name: round.winner.name, rounds: [] });
-      people.get(key).rounds.push(round);
+      for (const { name } of this.winnersOf(round)) {
+        const key = nameKey(name);
+        if (!people.has(key)) people.set(key, { name, rounds: [] });
+        people.get(key).rounds.push(round);
+      }
     }
     return [...people.values()].sort((a, b) => b.rounds.length - a.rounds.length || a.name.localeCompare(b.name, 'ko'));
   },
@@ -42,32 +48,36 @@ const Rounds = {
   makeArchive(show, title, now) {
     return {
       title, savedAt: now,
-      rounds: this.sorted(show).map(({ no, provider, prize, winner }) => ({
-        no, provider: provider || '', prize, winner: winner ? { name: winner.name, total: winner.total, at: winner.at } : null
+      rounds: this.sorted(show).map(({ no, provider, prize, count, winner }) => ({
+        no, provider: provider || '', prize, count: count || 1, winner: winner ? { name: winner.name, total: winner.total, at: winner.at, more: winner.more?.map(({ name }) => ({ name })) || null } : null
       }))
     };
   },
 
-  add(show, id, no, provider, prize) {
+  add(show, id, no, provider, prize, count = 1) {
     if (this.sorted(show).some(round => round.no === no)) return `${no}라운드가 이미 있습니다.`;
-    show.rounds[id] = { no, provider, prize };
+    show.rounds[id] = { no, provider, prize, count };
     if (!show.rounds[show.currentId]) show.currentId = id;
   },
 
-  // winner: { id, name }. 넘기지 않으면 당첨자는 그대로 둔다.
-  edit(show, id, { provider, prize, winner }) {
+  // winners: [{ id, name }]. 추첨하지 않고 당첨자를 직접 정한다. 넘기지 않으면 당첨자는 그대로 둔다.
+  // 그 라운드를 진행하거나 발표하던 중이면, 장면과 기록이 달라지지 않게 장면을 닫는다.
+  edit(show, id, { provider, prize, count, winners }, now) {
     const round = show.rounds[id];
     if (!round) return '이미 삭제된 라운드입니다.';
-    if (winner && !round.winner) return '당첨이 취소된 라운드입니다. 창을 닫고 다시 열어 주세요.';
-    if (winner && winner.name !== round.winner.name) {
-      if (this.isOnStage(show, id)) return '발표 중인 라운드의 당첨자는 다음 라운드로 넘어간 뒤 바꿀 수 있습니다.';
-      Object.assign(round.winner, winner);
+    if (winners) {
+      if (!winners.length) return '당첨자를 비우려면 당첨 취소를 눌러 주세요.';
+      if (winners.length > count) return `당첨자 수(${count}명)보다 많이 적었습니다.`;
+      if (new Set(winners.map(({ name }) => nameKey(name))).size < winners.length) return '같은 이름을 두 번 적었습니다.';
+      const before = this.winnersOf(round), [first, ...more] = winners.map(one => before.find(({ name }) => name === one.name) || one).map(({ id, name }) => ({ id, name }));
+      round.winner = { ...first, total: round.winner?.total ?? winners.length, at: round.winner?.at ?? now, ...(more.length ? { more } : {}) };
+      if (show.game?.roundId === id) show.game = null;
+      if (!show.game && show.currentId === id) show.currentId = this.nextId(show);
+    } else if (count !== this.countOf(round) && show.game?.roundId === id && ['picked', 'drawing'].includes(show.game.phase)) {
+      return '게임을 고른 뒤에는 당첨자 수를 바꿀 수 없습니다. 중단한 뒤 바꿔 주세요.';
     }
-    Object.assign(round, { provider, prize });
+    Object.assign(round, { provider, prize, count });
   },
-
-  // 당첨자를 발표한 장면이 아직 떠 있는지. 이때 당첨자를 바꾸면 장면과 기록이 서로 달라진다.
-  isOnStage: (show, id) => show.game?.phase === 'revealed' && show.game.roundId === id,
 
   // id 라운드를 beforeId 라운드 앞으로(null이면 맨 뒤로) 옮긴다. 쓰던 번호들은 그대로 두고 새 순서대로 다시 나눠 준다.
   move(show, id, beforeId) {
@@ -164,6 +174,7 @@ const Rounds = {
     if (!this.canEditPeople(show)) return '참가자가 확정된 뒤 게임을 고를 수 있습니다.';
     if (!show.game.participants.length) return '참가자가 없습니다. 추가하거나 다시 모집해 주세요.';
     if (!candidates.length) return '게임을 하나 이상 선택해 주세요.';
+    show.game.winnerCount = this.countOf(show.rounds[show.game.roundId]);
     show.game.candidates = candidates;
     show.game.type = candidates[pick(candidates.length)];
     show.game.pickedAt = now;
@@ -176,7 +187,11 @@ const Rounds = {
     if (game?.phase !== 'picked') return '게임을 고른 뒤 시작할 수 있습니다.';
     if (now < game.pickedAt + pickMs) return '게임 선정이 끝난 뒤 시작할 수 있습니다.';
     if (!game.participants.length) return '참가자가 없습니다. 추가하거나 다시 모집해 주세요.';
-    game.winner = pick(game.participants.length);
+    // 남은 사람 가운데 한 명씩 고르게 뽑는다. 참가자가 뽑을 수보다 적으면 모두 당첨이다.
+    const left = game.participants.map((_, i) => i), winners = [];
+    while (left.length && winners.length < (game.winnerCount || 1)) winners.push(left.splice(pick(left.length), 1)[0]);
+    game.winner = winners[0];
+    if (winners.length > 1) game.more = winners.slice(1);
     game.startedAt = now;
     game.clock = { at: now, elapsed: 0, before: 0, speed: this.speedOf(show) };
     game.phase = 'drawing';
@@ -220,10 +235,11 @@ const Rounds = {
     const game = show.game;
     if (game?.phase !== 'drawing') return '추첨 중이 아닙니다.';
     if (this.elapsed(game, now) < durationMs) return '추첨이 끝난 뒤 공개할 수 있습니다.';
-    const person = game.participants[game.winner];
+    const [person, ...more] = [game.winner, ...(game.more || [])].map(i => game.participants[i]);
     show.rounds[game.roundId].winner = {
       id: person.id, name: person.name, total: game.participants.length,
-      at: isAuto ? Math.round(this.finishAt(game, durationMs)) : now
+      at: isAuto ? Math.round(this.finishAt(game, durationMs)) : now,
+      ...(more.length ? { more: more.map(({ id, name }) => ({ id, name })) } : {})
     };
     game.phase = 'revealed';
   },

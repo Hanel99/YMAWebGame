@@ -84,13 +84,14 @@ const Chat = {
 
 // 당첨자의 한마디. 발표한 동안 당첨자만 쓸 수 있고, 다시 쓰면 앞의 말을 덮어쓴다. 화면에는 당첨 캐릭터의 말풍선으로 나온다.
 // 말풍선은 진행 중인 게임 정보(game.speech)에 있어서, 관리자가 다음으로 넘어가면 함께 지워진다. 같은 말이 채팅에는 계속 남는다.
-// 쓰는 중이라는 표시도 game.speech에 특별한 글자로 남긴다. 데이터베이스 규칙이 빈 글을 막으므로 지울 때는 빈칸을 쓴다.
+// 당첨자가 여럿이면 첫 당첨자는 game.speech, 나머지는 game.speeches에 저마다 쓴다.
+// 쓰는 중이라는 표시도 그 자리에 특별한 글자로 남긴다. 데이터베이스 규칙이 빈 글을 막으므로 지울 때는 빈칸을 쓴다.
 const Speech = {
   TYPING: '\u200b',
   EMPTY: ' ',
   IDLE_MS: 15000,      // 쓰다가 이만큼 멈추면 쓰는 중 표시를 거둔다
-  raw: '',             // 지금 저장된 값
-  changedAt: 0,
+  SHOW_MS: 4500,       // 여럿이 말했으면 이만큼씩 돌아가며 보여 준다
+  states: [],          // 당첨자마다 지금 저장된 값과 바뀐 때 [{ raw, changedAt }]
   isTyping: false,     // 내가 쓰는 중이라고 알렸는지
   before: '',          // 쓰기 시작하기 전에 남겨 둔 말
   idleTimer: 0,
@@ -105,11 +106,15 @@ const Speech = {
       this.isTyping = false;
       clearTimeout(this.idleTimer);
       try {
-        await store.saveSpeech(text);
+        await store.saveSpeech(text, this.myIndex() <= 0);
       } catch (error) {
-        if (!input.value) input.value = text;
-        toast(isDenied(error) && !this.canSpeak() ? '다음 순서로 넘어가 남기지 못했습니다.' : explainError(error));
-        return;
+        const isOldRule = isDenied(error) && this.myIndex() > 0;   // 여러 당첨자의 말풍선을 허용하는 규칙이 아직 게시되지 않았다
+        if (!isOldRule) {
+          if (!input.value) input.value = text;
+          toast(isDenied(error) && !this.canSpeak() ? '다음 순서로 넘어가 남기지 못했습니다.' : explainError(error));
+          return;
+        }
+        toast('채팅창에만 남겼습니다. 말풍선도 나오게 하려면 관리자가 Firebase에 최신 규칙을 게시해야 합니다.');
       }
       try {
         await store.sendChat(myName, Chat.SPEECH + text);
@@ -120,14 +125,14 @@ const Speech = {
   },
 
   // 쓰는 중 표시는 없어도 되는 것이라, 보내지 못해도 알리지 않는다.
-  signal(value) { store.saveSpeech(value).catch(error => console.warn(error)); },
+  signal(value) { store.saveSpeech(value, this.myIndex() <= 0).catch(error => console.warn(error)); },
 
   startTyping() {
     if (!this.canSpeak()) return;
     clearTimeout(this.idleTimer);
     this.idleTimer = setTimeout(() => this.stopTyping(), this.IDLE_MS);
     if (this.isTyping) return;
-    this.before = this.text();
+    this.before = this.textOf(this.states[this.myIndex()]);
     this.isTyping = true;
     this.signal(this.TYPING);
   },
@@ -140,34 +145,42 @@ const Speech = {
     if (this.canSpeak()) this.signal(this.before || this.EMPTY);
   },
 
-  text() { return this.raw === this.TYPING ? '' : this.raw.trim(); },
+  textOf(state) { return !state || state.raw === this.TYPING ? '' : state.raw.trim(); },
+  // 지금 떠 있는 말들 [{ uid, name, text }]
+  texts() { return this.winners().map(({ id, name }, i) => ({ uid: id, name, text: this.textOf(this.states[i]) })).filter(({ text }) => text); },
 
-  // 말풍선에 넣을 말. text가 null이면 쓰는 중이다.
-  bubble() {
-    const isWriting = this.raw === this.TYPING, text = this.text();
-    return isWriting || text ? { text: isWriting ? null : text, ms: performance.now() - this.changedAt } : null;
+  // 말풍선에 넣을 말 [{ index: 몇 번째 당첨자, text, ms }]. text가 null이면 쓰는 중이다.
+  // 긴 말도 읽을 수 있게 말은 한 번에 하나만 크게 보여 준다. 방금 한 말이 먼저다.
+  bubbles() {
+    const now = performance.now(), all = this.states.map(({ raw, changedAt }, index) => ({ index, raw, ms: now - changedAt }));
+    const writing = all.filter(({ raw }) => raw === this.TYPING).map(({ index, ms }) => ({ index, text: null, ms }));
+    const said = all.filter(({ index }) => this.textOf(this.states[index])).map(({ index, ms }) => ({ index, text: this.textOf(this.states[index]), ms }));
+    if (said.length < 2) return [...writing, ...said];
+    const latest = said.reduce((a, b) => b.ms < a.ms ? b : a), turn = said[Math.floor(now / this.SHOW_MS) % said.length];
+    return [...writing, latest.ms < this.SHOW_MS ? latest : { ...turn, ms: now % this.SHOW_MS }];
   },
 
   // 공개 연출이 끝나고 다음으로 넘어가기 전까지
-  winner() {
+  winners() {
     const { game, rounds } = view.show;
-    return game?.phase === 'revealed' ? rounds[game.roundId]?.winner : undefined;
+    return game?.phase === 'revealed' ? Rounds.winnersOf(rounds[game.roundId]) : [];
   },
-  canSpeak() { return Boolean(myName) && this.winner()?.id === store.me; },
+  myIndex() { return this.winners().findIndex(({ id }) => id === store.me); },
+  canSpeak() { return Boolean(myName) && this.myIndex() >= 0; },
 
   render() {
-    const winner = this.winner(), raw = winner && view.show.game.speech || '';
-    if (raw !== this.raw) {
-      this.raw = raw;
-      this.changedAt = performance.now();
-    }
+    const { game } = view.show, mine = this.myIndex();
+    this.states = this.winners().map(({ id }, i) => {
+      const raw = (i ? game.speeches?.[id] : game.speech) || '', old = this.states[i];
+      return old?.raw === raw && old.id === id ? old : { id, raw, changedAt: performance.now() };
+    });
     // 쓰는 도중에 관리자가 지웠거나 다음으로 넘어갔으면, 앞의 말을 되살리지 않는다.
-    if (!raw) { this.isTyping = false; this.before = ''; clearTimeout(this.idleTimer); }
-    const text = this.text();
+    if (!this.states[mine]?.raw) { this.isTyping = false; this.before = ''; clearTimeout(this.idleTimer); }
     if ($('speechForm').hidden && this.canSpeak()) $('speechText').value = '';
     $('speechForm').hidden = !this.canSpeak();
     // 말풍선은 그림이라, 화면을 읽어 주는 프로그램을 위해 글로도 넣는다.
-    $('stageSpeech').hidden = !text;
-    $('stageSpeech').textContent = text && `“${text}” - ${winner.name}`;
+    const texts = this.texts();
+    $('stageSpeech').hidden = !texts.length;
+    $('stageSpeech').textContent = texts.map(({ name, text }) => `“${text}” - ${name}`).join(' ');
   }
 };

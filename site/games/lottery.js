@@ -22,10 +22,14 @@
 // 참가자가 확정되면 시작 전에도 지난시간 0으로 그려지며, 이때 winner는 아직 없다.
 GAMES.lottery = {
   title: '로또',
-  durationMs: 10200,
+  // 여럿을 뽑으면 앞의 공이 관을 내려오는 동안 다음 공이 나온다.
+  GAP_MS: 1500,
+  durationMs(count, seed, goal = 1) { return 10200 + (goal - 1) * this.GAP_MS; },
+  isMulti: true,
   revealMs: 3600,
 
-  create({ participants, winner, seed }) {
+  create(game) {
+    const { participants, seed } = game, winners = GameTools.winnersOf(game), goal = GameTools.goalOf(game), GAP = this.GAP_MS;
     const STEP_MS = 1000 / 60;
     const HIDE_END = 3000;
     const CATCH_START = 6000;  // 구멍이 열려 공 하나가 끌려가기 시작한다
@@ -48,10 +52,13 @@ GAMES.lottery = {
 
     const length = (x, y) => Math.sqrt(x * x + y * y);
 
+    // 뽑히는 순서. k번째 공은 GAP만큼씩 늦게 똑같은 길을 간다.
+    winners.forEach((i, k) => { balls[i].late = k * GAP; });
+    const isPulled = (b, now) => now - b.late > CATCH_START, isGone = (b, now) => now - b.late > MIX_END;   // late가 없으면 늘 거짓
+
     // 뽑힐 공은 하던 움직임에서 부드럽게 이어져 위쪽 구멍으로 끌려간다. (곡선의 시작 속도 = 지금 속도)
-    let caught = null;
     function pullToMouth(b, now) {
-      caught ||= { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
+      const caught = b.caught ||= { x: b.x, y: b.y, vx: b.vx, vy: b.vy };
       const seconds = (MIX_END - CATCH_START) / 1000, p = Math.min(1, (now - CATCH_START) / (MIX_END - CATCH_START));
       const q = 1 - p, h0 = (1 + 2 * p) * q * q, h1 = p * q * q, h2 = p * p * (3 - 2 * p), h3 = -p * p * q;
       const x = h0 * caught.x + h1 * caught.vx * seconds;
@@ -63,10 +70,9 @@ GAMES.lottery = {
 
     function step(isMixing, now = 0) {
       const dt = STEP_MS / 1000;
-      const pulled = now > CATCH_START ? balls[winner] : null, isGone = now > MIX_END;
-      if (pulled && !isGone) pullToMouth(pulled, now);
+      for (const b of balls) if (isPulled(b, now) && !isGone(b, now)) pullToMouth(b, now - b.late);
       for (const b of balls) {
-        if (b === pulled) continue;
+        if (isPulled(b, now)) continue;
         b.vy += 4 * dt;
         if (isMixing) {
           b.vx += (-b.y * 5 + (random() - 0.5) * 34) * dt;
@@ -84,22 +90,23 @@ GAMES.lottery = {
       for (let i = 0; i < count; i++) {
         for (let j = i + 1; j < count; j++) {
           const a = balls[i], b = balls[j];
-          if (isGone && (a === pulled || b === pulled)) continue;
+          if (isGone(a, now) || isGone(b, now)) continue;
           const dx = b.x - a.x, dy = b.y - a.y, d = length(dx, dy) || 0.0001;
           if (d >= r * 2) continue;
           const nx = dx / d, ny = dy / d, push = (r * 2 - d) / 2;
           // 끌려가는 공은 밀리지 않고 다른 공만 비켜난다.
-          if (a !== pulled) { a.x -= nx * push; a.y -= ny * push; }
-          if (b !== pulled) { b.x += nx * push; b.y += ny * push; }
+          const isFreeA = !isPulled(a, now), isFreeB = !isPulled(b, now);
+          if (isFreeA) { a.x -= nx * push; a.y -= ny * push; }
+          if (isFreeB) { b.x += nx * push; b.y += ny * push; }
           const hit = (a.vx - b.vx) * nx + (a.vy - b.vy) * ny;
           if (hit <= 0) continue;
           const impulse = hit * (isMixing ? 0.95 : 0.6);
-          if (a !== pulled) { a.vx -= nx * impulse; a.vy -= ny * impulse; }
-          if (b !== pulled) { b.vx += nx * impulse; b.vy += ny * impulse; }
+          if (isFreeA) { a.vx -= nx * impulse; a.vy -= ny * impulse; }
+          if (isFreeB) { b.vx += nx * impulse; b.vy += ny * impulse; }
         }
       }
       for (const b of balls) {
-        if (b === pulled) continue;
+        if (isPulled(b, now)) continue;
         const d = length(b.x, b.y), limit = 1 - r;
         if (d <= limit) continue;
         const nx = b.x / d, ny = b.y / d;
@@ -139,7 +146,7 @@ GAMES.lottery = {
       draw(ctx, w, h, elapsed, isRevealed, revealedMs) {
         while (simulated + STEP_MS <= elapsed) {
           simulated += STEP_MS;
-          step(simulated < MIX_END, simulated);
+          step(simulated < MIX_END + (goal - 1) * GAP, simulated);
         }
         const clamp = v => Math.max(0, Math.min(1, v));
         const mix = (a, b, v) => a + (b - a) * v;
@@ -149,7 +156,9 @@ GAMES.lottery = {
         const cx = w / 2 - tube, cy = h * 0.05 + tube * 2.2 + R;
         const topY = cy - R - tube * 1.1, side = cx + R + tube * 1.5, bend = tube * 1.9;
         const tubeEnd = cy + R * 0.72;
-        const trayX = w / 2, trayY = h * 0.985 - bigR;
+        const trayY = h * 0.985 - bigR, floorY = trayY + bigR;
+        // 여럿이면 캡슐이 작아지고, 먼저 나온 것부터 왼쪽에 차례로 선다.
+        const capR = goal === 1 ? bigR : bigR * Math.max(0.6, 1 - goal * 0.09), trayAt = k => w / 2 + (k - (goal - 1) / 2) * capR * 2.15, trayX = trayAt(goal - 1), firstX = trayAt(0);
         // 관의 가운데 선. 곧은 부분과 둥근 모서리를 잘게 나눈 점들이다.
         const path = [[cx, cy - R + small], [cx, topY + bend]];
         for (let a = 1; a <= 8; a++) path.push([cx + bend * (1 - Math.cos(a * Math.PI / 16)), topY + bend * (1 - Math.sin(a * Math.PI / 16))]);
@@ -177,11 +186,19 @@ GAMES.lottery = {
         ctx.fill();
 
         // 관을 빠져나온 공이 굴러 내려오는 비탈
-        const slopeAt = p => {
+        const slopeAt = (p, bigR = capR) => {
           const q = 1 - p, radius = mix(small, bigR, p);
           const x = q * q * side + 2 * q * p * side + p * p * trayX;
-          const floor = q * q * (tubeEnd + small) + 2 * q * p * (trayY + bigR) + p * p * (trayY + bigR);
+          const floor = q * q * (tubeEnd + small) + 2 * q * p * floorY + p * p * floorY;
           return { x, y: floor - radius, radius, floor };
+        };
+        // k번째 캡슐이 비탈을 내려와 제자리까지 구르는 길. 하나만 뽑으면 비탈 끝이 곧 제자리다.
+        const rollAt = (p, k) => {
+          const eased = 1 - (1 - p) ** 2, flat = trayX - trayAt(k);
+          if (goal === 1) return slopeAt(eased);
+          const slope = Math.hypot(side - trayX, floorY - tubeEnd), gone = eased * (slope + flat);
+          if (gone <= slope) return slopeAt(gone / slope);
+          return { x: trayX - (gone - slope), y: floorY - capR, radius: capR };
         };
         ctx.lineCap = ctx.lineJoin = 'round';
         ctx.beginPath();
@@ -189,8 +206,8 @@ GAMES.lottery = {
           const { x, floor } = slopeAt(i / 16);
           ctx.lineTo(x + tube * (1 - i / 16), floor + 2);
         }
-        ctx.lineTo(trayX - bigR * 1.3, trayY + bigR + 2);
-        ctx.lineTo(trayX - bigR * 1.3, trayY + bigR * 0.6);
+        ctx.lineTo(firstX - capR * 1.3, trayY + bigR + 2);
+        ctx.lineTo(firstX - capR * 1.3, trayY + bigR * 0.6);
         ctx.lineWidth = 4;
         ctx.strokeStyle = '#a9cdc8';
         ctx.stroke();
@@ -213,9 +230,9 @@ GAMES.lottery = {
         // 이름과 함께 색도 지운다. 색이 남으면 누구 공인지 짐작할 수 있기 때문이다.
         const hidden = Math.min(1, elapsed / HIDE_END);
         // 뽑힌 공이 내려오는 동안 남은 공들이 흐려진다.
-        const dim = clamp((elapsed - TOP) / (TUBE_END - TOP));
+        const dim = clamp((elapsed - (goal - 1) * GAP - TOP) / (TUBE_END - TOP));
         const shown = balls.map((b, i) => ({ x: cx + b.x * R, y: cy + b.y * R, i }))
-          .filter(({ i }) => !(i === winner && elapsed >= MIX_END));
+          .filter(({ i }) => !(elapsed - balls[i].late >= MIX_END));
         for (const { x, y, i } of shown) {
           ctx.globalAlpha = 1 - 0.5 * dim;
           if (hidden < 1) GameTools.ball(ctx, x, y, small, GameTools.personColor(i));
@@ -228,7 +245,7 @@ GAMES.lottery = {
         ctx.globalAlpha = 1;
 
         // 통 테두리. 구멍은 공이 뽑힐 때만 열린다.
-        const open = winner === undefined ? 0 : clamp((elapsed - CATCH_START) / 250) - clamp((elapsed - MIX_END - 150) / 250);
+        const open = Math.max(0, ...winners.map((_, k) => clamp((elapsed - k * GAP - CATCH_START) / 250) - clamp((elapsed - k * GAP - MIX_END - 150) / 250)));
         const hole = Math.asin(Math.min(0.9, tube / R)) * open;
         ctx.beginPath();
         ctx.arc(cx, cy, R, -Math.PI / 2 + hole, Math.PI * 1.5 - hole);
@@ -236,57 +253,63 @@ GAMES.lottery = {
         ctx.strokeStyle = '#a9cdc8';
         ctx.stroke();
 
-        if (winner === undefined || elapsed < MIX_END) return;
+        if (!winners.length || elapsed < MIX_END) return;
         const area = { left: 0, top: 0, width: w, height: h };
         if (isRevealed) {
           // 캡슐이 받침대에서 가운데로 나오며 커지고, 흔들리다가 열리면 당첨자가 튀어나온다.
           const out = clamp(revealedMs / 600), near = out * out * (3 - 2 * out);
-          const x = mix(trayX, w / 2, near), y = mix(trayY, h / 2, near), radius = mix(bigR, Math.min(h * 0.22, w * 0.28), near);
-          let head;
+          const y = mix(floorY - capR, h / 2, near), radius = mix(capR, goal === 1 ? Math.min(h * 0.22, w * 0.28) : Math.min(h * 0.2, w / goal * 0.4), near);
+          let heads;
           ctx.globalAlpha = 0.6 * near;
           ctx.fillStyle = '#10202b';
           ctx.fillRect(0, 0, w, h);
           ctx.globalAlpha = 1;
-          GameTools.burst(ctx, w, h, revealedMs, {
-            x, y, size: radius * 2, burst: BURST, end: LIGHT_END,
+          const xOf = k => mix(trayAt(k), w * (k + 0.5) / goal, near);
+          winners.forEach((_, k) => GameTools.burst(ctx, w, h, revealedMs, {
+            x: xOf(k), y, size: radius * 2, burst: BURST, end: LIGHT_END,
             item(isOpen, moveTo) {
               if (!isOpen) { moveTo(); capsule(ctx, 0, 0, radius); return; }
               const since = revealedMs - BURST, grow = clamp(since / 600);
-              if (since < 900) capsule(ctx, x, y, radius, Math.max(0.001, 1 - (1 - since / 900) ** 2));
-              head = GameTools.hero(ctx, area, {
-                name: participants[winner].name, color: GameTools.personColor(winner),
-                from: { x, ground: y + radius * 0.5, size: radius }, zoom: 1 - (1 - grow) ** 3, ms: since, shade: 0
+              if (since < 900) capsule(ctx, xOf(k), y, radius, Math.max(0.001, 1 - (1 - since / 900) ** 2));
+              if (k < goal - 1) return;   // 당첨자들은 빛줄기를 다 그린 뒤 한꺼번에 그린다
+              heads = GameTools.heroes(ctx, area, {
+                people: winners.map((i, j) => ({ name: participants[i].name, color: GameTools.personColor(i), from: { x: xOf(j), ground: y + radius * 0.5, size: radius } })),
+                zoom: 1 - (1 - grow) ** 3, ms: since, shade: 0
               });
             }
-          });
-          return head;
+          }));
+          return heads;
         }
         // 뽑힌 공: 관을 타고 올라가 꼭대기에서 느려졌다가 스르륵 내려오고, 비탈을 구르며 커진다.
         const down = total - holdAt, slow = 0.3;   // slow: 꼭대기를 넘는 빠르기 (내려오는 평균 빠르기에 대한 비율)
-        let spot;
-        if (elapsed < TOP) {
-          const seconds = TOP - MIX_END, p = (elapsed - MIX_END) / seconds, q = 1 - p;
-          const last = slow * down / (TUBE_END - TOP) * seconds;   // 꼭대기에서의 빠르기를 이어받게 한다
-          spot = { ...along(holdAt * (p * p * (3 - 2 * p) + 2 * p * q * q) - last * p * p * q), radius: small };
-        } else if (elapsed < TUBE_END) {
-          const p = (elapsed - TOP) / (TUBE_END - TOP);
-          spot = { ...along(holdAt + down * (slow * p + (1 - slow) * p * p)), radius: small };
-        } else {
-          const p = clamp((elapsed - TUBE_END) / (EXIT_END - TUBE_END));
-          spot = slopeAt(1 - (1 - p) ** 2);
+        winners.forEach((_, k) => drawPicked(elapsed - k * GAP, k));
+        function drawPicked(elapsed, k) {
+          if (elapsed < MIX_END) return;
+          let spot;
+          if (elapsed < TOP) {
+            const seconds = TOP - MIX_END, p = (elapsed - MIX_END) / seconds, q = 1 - p;
+            const last = slow * down / (TUBE_END - TOP) * seconds;   // 꼭대기에서의 빠르기를 이어받게 한다
+            spot = { ...along(holdAt * (p * p * (3 - 2 * p) + 2 * p * q * q) - last * p * p * q), radius: small };
+          } else if (elapsed < TUBE_END) {
+            const p = (elapsed - TOP) / (TUBE_END - TOP);
+            spot = { ...along(holdAt + down * (slow * p + (1 - slow) * p * p)), radius: small };
+          } else {
+            const p = clamp((elapsed - TUBE_END) / (EXIT_END - TUBE_END));
+            spot = rollAt(p, k);
+          }
+          const change = clamp((elapsed - TUBE_END) / 350);   // 관을 빠져나오며 캡슐로 바뀌는 정도
+          if (change < 1) {
+            ctx.beginPath();
+            ctx.arc(spot.x, spot.y, spot.radius + 2, 0, Math.PI * 2);
+            ctx.lineWidth = 3;
+            ctx.strokeStyle = '#ffd36b';
+            ctx.stroke();
+            GameTools.ball(ctx, spot.x, spot.y, spot.radius, '#fff');
+          }
+          ctx.globalAlpha = change;
+          if (change > 0) capsule(ctx, spot.x, spot.y, spot.radius);
+          ctx.globalAlpha = 1;
         }
-        const change = clamp((elapsed - TUBE_END) / 350);   // 관을 빠져나오며 캡슐로 바뀌는 정도
-        if (change < 1) {
-          ctx.beginPath();
-          ctx.arc(spot.x, spot.y, spot.radius + 2, 0, Math.PI * 2);
-          ctx.lineWidth = 3;
-          ctx.strokeStyle = '#ffd36b';
-          ctx.stroke();
-          GameTools.ball(ctx, spot.x, spot.y, spot.radius, '#fff');
-        }
-        ctx.globalAlpha = change;
-        if (change > 0) capsule(ctx, spot.x, spot.y, spot.radius);
-        ctx.globalAlpha = 1;
       }
     };
   }

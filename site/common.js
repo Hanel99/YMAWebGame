@@ -89,9 +89,14 @@ async function boot(onReady, onRender) {
 // ---------- 당첨 기록 (관전, 관리자 공통) ----------
 const roundLabel = round => `${round.no}라운드` + (round.provider ? `, ${round.provider} 제공` : '');
 
-function makeWinnerCell({ winner }) {
-  if (!winner) return make('td', 'no-winner', '-');
-  return make('td', 'won', make('b', '', winner.name));
+// 여럿을 뽑는 라운드는 경품 옆에 몇 명인지 적는다.
+const prizeLabel = round => round.prize + (Rounds.countOf(round) > 1 ? ` (${Rounds.countOf(round)}명)` : '');
+const winnerNames = round => Rounds.winnersOf(round).map(({ name }) => name).join(', ');
+
+function makeWinnerCell(round) {
+  const winners = Rounds.winnersOf(round);
+  if (!winners.length) return make('td', 'no-winner', '-');
+  return make('td', 'won' + (winners.length > 1 ? ' many' : ''), ...winners.map(({ name }) => make('b', '', name)));
 }
 
 function winnerSummary(rounds) {
@@ -179,13 +184,13 @@ const JoinList = {
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
 function gameDuration(game) {
   const type = GAMES[game.type];
-  return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length, game.seed) : type.durationMs;
+  return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length, game.seed, GameTools.goalOf(game)) : type.durationMs;
 }
 
-// 판마다 다른 게임은 (인원, seed)를 받는 함수로 적어 둔다.
+// 판마다 다른 게임은 (인원, seed, 뽑는 사람 수)를 받는 함수로 적어 둔다.
 const gameOption = (game, key) => {
   const value = GAMES[game?.type]?.[key];
-  return typeof value === 'function' ? value(game.participants.length, game.seed) : value;
+  return typeof value === 'function' ? value(game.participants.length, game.seed, GameTools.goalOf(game)) : value;
 };
 const revealLength = game => gameOption(game, 'revealMs') || 0;          // 공개 연출의 길이
 const isSelfRevealing = game => Boolean(gameOption(game, 'autoReveal')); // 끝나는 순간 저절로 공개하는지
@@ -204,7 +209,7 @@ const Stage = {
     const game = show.game;
     const round = show.rounds[game ? game.roundId : show.currentId];
     $('roundNo').textContent = round ? roundLabel(round) : '예정된 라운드 없음';
-    $('roundPrize').textContent = round ? round.prize : '';
+    $('roundPrize').textContent = round ? prizeLabel(round) : '';
     $('stageMessage').textContent = this.message(show, round, entries);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
     $('onlineList').replaceChildren(...online.map(p =>
@@ -235,7 +240,7 @@ const Stage = {
     $('participantArea').hidden = participants.length === 0;
     $('participantCount').textContent = `참가자 ${participants.length}명`;
     list.replaceChildren(...participants.map((p, i) => {
-      const isWinner = game.phase === 'revealed' && !this.isRevealing(game, view.show.rounds) && i === game.winner;
+      const isWinner = game.phase === 'revealed' && !this.isRevealing(game, view.show.rounds) && GameTools.winnersOf(game).includes(i);
       return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
         makeName('span', p.name, p.color ?? i), ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
     }));
@@ -249,7 +254,7 @@ const Stage = {
       create = () => GamePicker.create(game);
     } else if (game?.type && GAMES[game.type] && game.participants.length) {
       // 당첨자가 정해지거나 참가자가 바뀌면 새로 만든다. seed가 같아 모습은 이어진다.
-      key = [game.id, game.type, game.winner, ...game.participants.map(p => p.id)].join('/');
+      key = [game.id, game.type, game.winnerCount, ...GameTools.winnersOf(game), '', ...game.participants.map(p => p.id)].join('/');
       create = () => GAMES[game.type].create(game);
     }
     if (key === this.key) return;
@@ -262,14 +267,14 @@ const Stage = {
   message(show, round, entries) {
     const game = show.game;
     if (!game) return round ? '곧 참가자를 모집합니다' : '관리자가 라운드를 준비하고 있습니다';
-    const person = game.participants[game.winner];
+    const winners = GameTools.winnersOf(game).map(i => game.participants[i]), me = winners.find(({ id }) => id === store.me);
     switch (game.phase) {
       case 'recruiting': return `참가자를 모집하고 있습니다. 지금까지 ${Object.keys(entries[game.id] || {}).length}명`;
       case 'ready': return game.participants.length ? '참가자가 확정되었습니다. 곧 게임을 고릅니다' : '참가자가 없습니다';
       case 'picked': return this.isPickFinished(game) ? `${GAMES[game.type].title} 게임을 곧 시작합니다` : '이번 게임은?';
       case 'drawing': return this.isAutoRevealed(game) ? '당첨자를 공개합니다!' : this.isFinished(game) ? '당첨자가 정해졌습니다. 곧 공개합니다'
         : '추첨하고 있습니다' + (Rounds.speedOf(show) === 1 ? '' : ` (${Rounds.speedOf(show)}배속)`);
-      case 'revealed': return this.isRevealing(game, show.rounds) ? '당첨자를 공개합니다!' : person.id === store.me ? `축하합니다! ${person.name}님이 당첨되었습니다` : `당첨자는 ${person.name}님입니다`;
+      case 'revealed': return this.isRevealing(game, show.rounds) ? '당첨자를 공개합니다!' : me ? `축하합니다! ${me.name}님이 당첨되었습니다` : `당첨자는 ${winners.map(({ name }) => name).join(', ')}님입니다`;
     }
     return '';
   },
@@ -316,8 +321,8 @@ const Stage = {
     ctx.clearRect(0, 0, width, height);
     const isRevealed = game.phase === 'revealed' || this.isAutoRevealed(game);
     const head = GameTools.drawScene(this.scene, game.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
-    const speech = Speech.bubble();
-    if (head && speech) GameTools.bubble(ctx, width, head, speech.text, speech.ms);
+    const heads = [head ?? []].flat();
+    for (const { index, text, ms } of Speech.bubbles()) if (heads[index]) GameTools.bubble(ctx, width, heads[index], text, ms);
   },
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
@@ -357,7 +362,7 @@ const EntryPopup = {
     const round = view.show.rounds[game.roundId];
     const isIn = Boolean(view.entries[game.id]?.[store.me]);
     $('entryRound').textContent = roundLabel(round);
-    $('entryPrize').textContent = round.prize;
+    $('entryPrize').textContent = prizeLabel(round);
     $('entrySeconds').textContent = `${Math.ceil(left / 1000)}초 남음`;
     $('entryBar').style.width = Math.min(100, left / Rounds.RECRUIT_MS * 100) + '%';
     const status = isIn ? '참가합니다' : '참가하지 않음';

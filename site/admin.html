@@ -84,6 +84,7 @@
           <div class="number"><label for="newNo">번호</label><input id="newNo" type="number" min="1" max="9999" step="1" required></div>
           <div class="provider"><label for="newProvider">제공자(선택)</label><input id="newProvider" maxlength="20" autocomplete="off"></div>
           <div class="grow"><label for="newPrize">경품</label><input id="newPrize" maxlength="40" autocomplete="off" required></div>
+          <div class="winners"><label for="newCount">당첨자</label><select id="newCount"></select></div>
           <button class="dark">추가</button>
         </form>
         <div class="tabs">
@@ -153,11 +154,12 @@
       <input id="editProvider" maxlength="20" autocomplete="off">
       <label for="editPrize">경품</label>
       <input id="editPrize" maxlength="40" autocomplete="off" required>
-      <div id="editWinnerArea">
-        <label for="editWinner">당첨자</label>
-        <input id="editWinner" maxlength="10" autocomplete="off" aria-describedby="editWinnerHint" required>
-        <p id="editWinnerHint" class="hint"></p>
-      </div>
+      <label for="editCount">당첨자 수</label>
+      <select id="editCount"></select>
+      <p id="editWinnersLabel" class="field-label">당첨자</p>
+      <div id="editWinners" class="edit-winners" role="group" aria-labelledby="editWinnersLabel"></div>
+      <p id="editWinnerHint" class="hint"></p>
+      <datalist id="editNames"></datalist>
       <p id="editError" class="error-text" role="alert"></p>
       <div class="actions">
         <button class="primary">저장</button>

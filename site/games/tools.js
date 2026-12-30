@@ -15,6 +15,11 @@ const GameTools = {
   hue(i) { return this.hueOf(this.numbers[i] ?? i); },
   personColor(i) { return `hsl(${this.hue(i)} 80% 62%)`; },
 
+  // ---------- 당첨자가 여럿인 판 ----------
+  // game = { participants, winner, more, winnerCount, ... }: winner는 첫 당첨자, more는 나머지 당첨자들의 참가자 번호
+  goalOf: ({ winnerCount, participants }) => Math.max(1, Math.min(winnerCount || 1, participants.length)),   // 이번 판에서 뽑는 사람 수
+  winnersOf: ({ winner, more }) => winner === undefined ? [] : [winner, ...(more || [])],
+
   // 같은 seed면 어느 기기에서나 같은 순서로 0 이상 1 미만의 값을 돌려주는 함수를 만든다.
   random(seed) {
     let state = seed >>> 0;
@@ -224,36 +229,48 @@ const GameTools = {
   //   area: { left, top, width, height } 그릴 영역, zoom: 나온 정도(0~1), ms: 좋아하기 시작한 뒤 지난 시간
   //   shade: 뒤를 어둡게 하는 정도, carry(size): 머리 위에 든 것을 그린다. 발밑이 (0, 0)이다
   // 말풍선을 달 머리 위 자리 { x, y }를 돌려준다. 게임의 draw는 이것을 그대로 돌려주면 된다.
-  hero(ctx, area, { name, color, from, zoom, ms, shade = 0.6, carry = null }) {
-    const { left, top, width, height } = area;
+  hero(ctx, area, { name, color, from, ...rest }) { return this.heroes(ctx, area, { people: [{ name, color, from }], ...rest })[0]; },
+
+  // 당첨자가 여럿이면 옆으로 나란히 선다. people: [{ name, color, from }], carry(size, i). 머리 위 자리를 사람 순서대로 돌려준다.
+  heroes(ctx, area, { people, zoom, ms, shade = 0.6, carry = null }) {
+    const { left, top, width, height } = area, count = people.length, cell = width / count;
     if (this.isXmas) carry ||= big => Xmas.gift(ctx, 0, -big * 1.27, big * 0.36);
     const mix = (a, b) => a + (b - a) * zoom;
-    const { jump, sway } = this.joy(ms);
-    const size = mix(from.size, Math.min(height * 0.46, width * 0.55));
-    const x = mix(from.x, left + width / 2), ground = mix(from.ground, top + height * 0.84);
     ctx.globalAlpha = shade * zoom;
     ctx.fillStyle = '#10202b';
     ctx.fillRect(left, top, width, height);
     ctx.globalAlpha = 1;
-    ctx.beginPath();
-    ctx.ellipse(x, ground, size * 0.5, size * 0.12, 0, 0, Math.PI * 2);
-    ctx.fillStyle = color;
-    ctx.fill();
-    ctx.lineWidth = 2;
-    ctx.strokeStyle = this.INK;
-    ctx.stroke();
-    ctx.save();
-    ctx.translate(x, ground - jump * size);
-    ctx.rotate(sway);
-    this.person(ctx, 0, 0, size, color, 0, ms > 0 ? 'cheer' : 'ready', Math.max(1.5, size * 0.018));
-    if (ms > 0) this.smile(ctx, size);
-    carry?.(size);
-    ctx.restore();
-    const nameSize = Math.min(34, height * 0.085, (width - 16) / this.widthOf(ctx, name));
-    this.tag(ctx, name, x, mix(from.ground + from.size * 0.3, top + height * 0.935), mix(Math.min(14, nameSize), nameSize), left + width, true);
+    const heads = people.map(({ name, color, from }, i) => {
+      const { jump, sway } = this.joy(ms > 0 ? ms + i * 140 : ms);
+      const size = mix(from.size, count === 1 ? Math.min(height * 0.46, width * 0.55) : Math.min(height * 0.42, cell * 1.05));
+      const x = mix(from.x, left + cell * (i + 0.5)), ground = mix(from.ground, top + height * 0.84);
+      ctx.beginPath();
+      ctx.ellipse(x, ground, count === 1 ? size * 0.5 : Math.min(size * 0.5, cell * 0.44), size * 0.12, 0, 0, Math.PI * 2);
+      ctx.fillStyle = color;
+      ctx.fill();
+      ctx.lineWidth = 2;
+      ctx.strokeStyle = this.INK;
+      ctx.stroke();
+      ctx.save();
+      ctx.translate(x, ground - jump * size);
+      ctx.rotate(sway);
+      this.person(ctx, 0, 0, size, color, 0, ms > 0 ? 'cheer' : 'ready', Math.max(1.5, size * 0.018));
+      if (ms > 0) this.smile(ctx, size);
+      carry?.(size, i);
+      ctx.restore();
+      return { x, y: ground - size * (carry ? 1.5 : 1.1) };
+    });
+    people.forEach(({ name, from }, i) => {
+      // 여럿이면 칸이 좁으므로, 긴 닉네임은 두 줄로 나눈다.
+      const sizeOf = lines => Math.min(34, height * 0.085 / Math.max(1, lines.length * 0.7), (cell - (count === 1 ? 16 : 6)) / Math.max(...lines.map(line => this.widthOf(ctx, line))));
+      let lines = [name];
+      if (count > 1 && this.widthOf(ctx, name) > this.SPLIT_EM && sizeOf(this.halves(ctx, name)) > sizeOf(lines) * 1.2) lines = this.halves(ctx, name);
+      const nameSize = sizeOf(lines), size = mix(Math.min(14, nameSize), nameSize), y = mix(from.ground + from.size * 0.3, top + height * 0.935);
+      lines.forEach((line, k) => this.tag(ctx, line, heads[i].x, y + (k - (lines.length - 1) / 2) * size * 1.1, size, left + width, true));
+    });
     this.confetti(ctx, left + width, height, ms - 400);
     this.popper(ctx, left + width, height, ms);
-    return { x, y: ground - size * (carry ? 1.5 : 1.1) };
+    return heads;
   },
 
   // 흔들리며 빛나다가(burst까지) 빛이 터지고, 빛이 잦아들며(end까지) 안의 것이 드러난다.
