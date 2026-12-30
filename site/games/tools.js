@@ -55,14 +55,14 @@ const GameTools = {
     return best.parts;
   },
 
-  // 그림 위에 겹쳐 쓰는 이름표. 길면 줄이고, 화면 밖으로 나가지 않게 당긴다.
-  tag(ctx, name, x, y, size, canvasW, isFull = false) {
+  // 그림 위에 겹쳐 쓰는 이름표. 길면 줄이고, 화면 밖으로 나가지 않게 당긴다(canvasW가 Infinity면 당기지 않는다). outline: 글자 크기에 대한 테두리 두께. 큰 글자는 얇게 한다
+  tag(ctx, name, x, y, size, canvasW, isFull = false, outline = 0.3) {
     const chars = [...name];
     const text = isFull || chars.length <= 6 ? name : chars.slice(0, 5).join('') + '…';
     const half = this.widthOf(ctx, text) * size / 2 + 3;
-    const tagX = Math.max(half, Math.min(canvasW - half, x));
+    const tagX = canvasW === Infinity ? x : Math.max(half, Math.min(canvasW - half, x));
     ctx.lineJoin = 'round';
-    ctx.lineWidth = size * 0.3;
+    ctx.lineWidth = size * outline;
     ctx.strokeStyle = '#12312e';
     ctx.font = `800 ${size.toFixed(1)}px ${this.FONT}`;
     ctx.textAlign = 'center';

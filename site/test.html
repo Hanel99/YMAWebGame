@@ -13,46 +13,49 @@
     <h1>게임 테스트</h1>
     <p class="hint">여기서 나온 결과는 저장되지 않고, 다른 접속자에게도 보이지 않습니다.</p>
   </header>
-  <main class="columns">
-    <div>
+  <main class="viewer">
+    <div class="viewer-game">
       <section class="stage">
+        <p class="round-title"><span id="stageCount"></span> <strong id="stageTitle"></strong></p>
         <canvas id="canvas"></canvas>
         <p id="message" class="message" role="status"></p>
       </section>
+    </div>
+    <div class="viewer-side">
       <section class="controls">
         <div>
           <label for="time">재생 위치 <span id="timeText"></span></label>
           <input id="time" class="slider" type="range" min="0" step="10">
         </div>
-        <div class="actions">
+        <div class="test-buttons">
           <button id="play" type="button" class="primary">재생</button>
           <button id="restart" type="button">처음부터</button>
           <button id="reveal" type="button">당첨자 공개</button>
           <button id="newSeed" type="button">새 판</button>
         </div>
-      </section>
-    </div>
-    <div>
-      <section class="controls">
         <div><label for="game">게임</label><select id="game"></select></div>
-        <div><label for="count">참가자 수 (1~50명)</label><input id="count" type="number" min="1" max="50" step="1"></div>
-        <div><label for="winner">당첨자</label><select id="winner"></select></div>
-        <div>
-          <label for="speed">재생 속도</label>
-          <select id="speed">
-            <option value="0.25">0.25배</option>
-            <option value="0.5">0.5배</option>
-            <option value="1">1배</option>
-            <option value="2">2배</option>
-            <option value="4">4배</option>
-            <option value="8">8배</option>
-          </select>
+        <div class="test-pair">
+          <div><label for="count">참가자 수 (1~50명)</label><input id="count" type="number" min="1" max="50" step="1"></div>
+          <div>
+            <label for="speed">재생 속도</label>
+            <select id="speed">
+              <option value="0.25">0.25배</option>
+              <option value="0.5">0.5배</option>
+              <option value="1">1배</option>
+              <option value="2">2배</option>
+              <option value="4">4배</option>
+              <option value="8">8배</option>
+            </select>
+          </div>
+          <div><label for="winner">당첨자</label><select id="winner"></select></div>
+          <div><label for="seed">판 번호</label><input id="seed" type="number" min="0" max="4294967295" step="1"></div>
         </div>
-        <div><label for="speech">당첨자의 한마디 (공개한 뒤 말풍선으로 나옵니다)</label><input id="speech" maxlength="60" autocomplete="off"></div>
         <div>
-          <label for="seed">판 번호</label><input id="seed" type="number" min="0" max="4294967295" step="1">
-          <p class="hint">게임, 참가자 수, 당첨자, 판 번호가 같으면 항상 같은 장면이 나옵니다. 설정은 주소에 남으므로, 주소를 복사하면 같은 판을 다시 열 수 있습니다.</p>
+          <label for="speech">당첨자의 한마디</label><input id="speech" maxlength="60" autocomplete="off">
+          <p class="hint">공개 연출이 끝나면 쓰는 중 표시에 이어 말풍선으로 나옵니다. 비우면 나오지 않습니다.</p>
         </div>
+        <button id="pick" type="button">게임 선정 연출 보기</button>
+        <p class="hint">설정이 같으면 항상 같은 장면이 나옵니다. 설정은 주소에 남으므로, 주소를 복사하면 같은 판을 다시 열 수 있습니다.</p>
       </section>
     </div>
   </main>
@@ -64,6 +67,15 @@
   <script src="games/island.js"></script>
   <script src="games/ink.js"></script>
   <script src="games/marble.js"></script>
+  <script src="games/kit.js"></script>
+  <script src="games/bumper.js"></script>
+  <script src="games/snow.js"></script>
+  <script src="games/freeze.js"></script>
+  <script src="games/tug.js"></script>
+  <script src="games/bomb.js"></script>
+  <script src="games/rps.js"></script>
+  <script src="games/fishing.js"></script>
+  <script src="games/picker.js"></script>
   <script src="common.js"></script>
   <script src="test.js"></script>
 </body>

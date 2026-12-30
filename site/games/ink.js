@@ -320,12 +320,22 @@ const InkBattle = {
     const clamp = v => Math.max(0, Math.min(1, v));
     let steps = 0;
 
+    // 자리마다 바라보는 쪽(1: 오른쪽, -1: 왼쪽). 처음에는 출발 자리로 달려가는 쪽을 본다.
+    const facing = (sim?.agents || []).map(a => a.x < waitAt(personAt[a.id]).x ? -1 : 1), drift = facing.map(() => 0);
+    // 서로 밀쳐 잠깐 흔들릴 때마다 뒤집히지 않도록, 옆으로 가는 움직임이 이어질 때만 돌아선다.
+    const turn = () => {
+      for (const a of sim.agents) {
+        drift[a.id] = drift[a.id] * 0.75 + (a.x - a.px) * 0.25;
+        if (Math.abs(drift[a.id]) > 0.0015) facing[a.id] = drift[a.id] < 0 ? -1 : 1;
+      }
+    };
+
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
         const endMs = plan ? START_MS + plan.steps * STEP_MS : Infinity;
         const simMs = plan ? Math.min(plan.steps * STEP_MS, Math.max(0, elapsed - START_MS)) : 0;
         const targetSteps = plan ? Math.min(plan.steps, isRevealed ? plan.steps : Math.ceil(simMs / STEP_MS - 1e-6)) : 0;
-        while (steps < targetSteps) { sim.step(); steps++; }
+        while (steps < targetSteps) { sim.step(); turn(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS));
 
         const panelW = Math.max(88, Math.min(150, w * 0.27));
@@ -400,7 +410,11 @@ const InkBattle = {
           ctx.fill();
           ctx.stroke();
           const isMoving = elapsed > 0 && !isOver && (move < 1 || a.moving);
-          GameTools.person(ctx, x, y, size, this.bodyColor(person), person + elapsed / 75, isMoving ? 'run' : 'ready');
+          ctx.save();
+          ctx.translate(x, y);
+          if (facing[a.id] < 0) ctx.scale(-1, 1);
+          GameTools.person(ctx, 0, 0, size, this.bodyColor(person), person + elapsed / 75, isMoving ? 'run' : 'ready');
+          ctx.restore();
         }
         for (const { a, person, x, y } of bodies) {
           if (isWinner(person)) continue;
@@ -434,7 +448,7 @@ const InkBattle = {
           const p = clamp((at - index) / 0.35), pop = 1 + 0.7 * (1 - p) ** 2;
           const full = Math.min(arenaH * 0.4, arenaW * 0.8 / GameTools.widthOf(ctx, text));
           ctx.globalAlpha = 0.3 + 0.7 * p;
-          GameTools.tag(ctx, text, left + arenaW / 2, top + arenaH / 2, full * pop, Infinity, true);
+          GameTools.tag(ctx, text, left + arenaW / 2, top + arenaH / 2, full * pop, Infinity, true, 0.1);
           ctx.globalAlpha = 1;
         }
 

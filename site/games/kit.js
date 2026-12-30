@@ -1,0 +1,141 @@
+// 여러 명이 겨루다 한 명이 남는 게임들(범퍼카, 눈싸움, 무궁화 꽃, 줄다리기, 폭탄 돌리기, 가위바위보, 낚시)이 함께 쓰는 도구
+//
+// 이 게임들은 누구인지 모르는 "자리"끼리 승부를 먼저 정하고(plan), 이긴 자리에 당첨자를 앉힌다.
+// 그래서 plan은 인원과 seed로만 정해지고, 당첨자를 몰라도 게임의 길이를 알 수 있다.
+const GameKit = {
+  INTRO_MS: 1500,     // 참가자 순서로 서 있다가 제 자리로 가는 시간
+  OUTRO_MS: 1100,     // 승부가 난 뒤 공개할 때까지의 시간
+  REVEAL_MS: 2400,
+  SLOW_MS: 1200,      // 싸움 게임의 마지막 이만큼은 느리게 보여 준다
+  SLOW_RATE: 0.45,
+
+  clamp: v => Math.max(0, Math.min(1, v)),
+  smooth(v) { const p = GameKit.clamp(v); return p * p * (3 - 2 * p); },
+  mix: (a, b, v) => a + (b - a) * v,
+  color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
+
+  // 인원과 seed가 같으면 다시 계산하지 않는다. 길이를 매 프레임 물어보기 때문이다.
+  memo(make) {
+    const saved = new Map();
+    return (count, seed) => {
+      const key = `${count}/${seed}`;
+      if (!saved.has(key)) {
+        if (saved.size >= 6) saved.delete(saved.keys().next().value);
+        saved.set(key, make(count, seed));
+      }
+      return saved.get(key);
+    };
+  },
+
+  shuffle(list, random) {
+    for (let i = list.length - 1; i > 0; i--) {
+      const j = Math.floor(random() * (i + 1));
+      [list[i], list[j]] = [list[j], list[i]];
+    }
+    return list;
+  },
+
+  // personAt[자리] = 참가자 번호. 시작 전(당첨자가 없을 때)에는 참가자 순서 그대로다.
+  seat(count, seed, winner, winnerSeat) {
+    const personAt = Array.from({ length: count }, (_, i) => i);
+    if (winner === undefined) return personAt;
+    this.shuffle(personAt, GameTools.random(seed ^ 0x3c6ef372));
+    const seat = personAt.indexOf(winner);
+    [personAt[seat], personAt[winnerSeat]] = [personAt[winnerSeat], personAt[seat]];
+    return personAt;
+  },
+
+  // n명이 w x h 넓이에 고르게 선 자리. gap은 옆 사람과의 거리
+  grid(i, n, w, h, ratio = 1) {
+    const cols = Math.min(n, Math.max(1, Math.round(Math.sqrt(n * w / h / ratio)))), rows = Math.ceil(n / cols), row = Math.floor(i / cols);
+    const inRow = row === rows - 1 ? n - row * cols : cols;
+    return { x: (i % cols + 0.5 + (cols - inRow) / 2) / cols * w, y: (row + 0.5) / rows * h, w: w / cols, h: h / rows };
+  },
+
+  // 한 명씩 떨어지는 싸움(sim)을 여러 번 해 보고 길이가 알맞은 판을 고른다. sim은 { time, winner, step() }
+  pickSim(create, count, seed, step, [min, max]) {
+    const random = GameTools.random(seed ^ 0x1b873593);
+    let best = null;
+    for (let i = 0; i < 6; i++) {
+      const simSeed = Math.floor(random() * 4294967296), sim = create(count, simSeed);
+      let steps = 0;
+      while (sim.winner === null) { sim.step(); steps++; }
+      const seconds = steps * step, penalty = count < 2 ? 0 : Math.max(0, min - seconds, seconds - max);
+      if (!best || penalty < best.penalty) best = { simSeed, steps, winner: sim.winner, penalty };
+      if (penalty === 0) break;
+    }
+    return best;
+  },
+  // 싸움이 finish(ms)만큼 걸릴 때, 끝을 느리게 보여 주면 걸리는 시간
+  slowLength(finish) {
+    const slow = Math.min(finish, this.SLOW_MS);
+    return finish - slow + slow / this.SLOW_RATE;
+  },
+  // 보여 주기 시작한 뒤 ms가 지났을 때 싸움에서 흐른 시간
+  slowTime(ms, finish) {
+    const slow = Math.min(finish, this.SLOW_MS), t = ms - (finish - slow);
+    return t <= 0 ? Math.max(0, ms) : finish - slow + t * this.SLOW_RATE;
+  },
+
+  // 모서리가 둥근 게임 화면 안에만 그린다.
+  frame(ctx, w, h, color, draw) {
+    ctx.save();
+    ctx.beginPath();
+    ctx.roundRect(0, 0, w, h, 10);
+    ctx.clip();
+    ctx.fillStyle = color;
+    ctx.fillRect(0, 0, w, h);
+    const result = draw();
+    ctx.restore();
+    ctx.globalAlpha = 1;
+    return result;
+  },
+
+  // 왼쪽 위의 짧은 안내
+  badge(ctx, text, x = 8, y = 8) {
+    const width = GameTools.widthOf(ctx, text) * 14 + 20;
+    GameTools.box(ctx, x, y, width, 28, 8, '#0b1f1dcc');
+    GameTools.text(ctx, text, x + width / 2, y + 14.5, 14, '#fff');
+  },
+
+  // 오른쪽 위의 기록: 누가 누구를 떨어뜨렸는지. list는 새것부터 { by, who, at }, 이름은 nameOf(자리)로 찾는다. by가 -1이면 other를 쓴다
+  feed(ctx, w, h, list, now, nameOf, other) {
+    const rows = h >= 420 ? 5 : 3, rowH = 22, boxW = Math.min(210, w * 0.4), x = w - boxW - 8, nameW = (boxW - 28) / 2;
+    list.slice(0, rows).forEach(({ by, who, at }, i) => {
+      const y = 8 + rowH * i, isNew = now - at < 1;
+      ctx.globalAlpha = 1 - i * 0.13;
+      GameTools.box(ctx, x, y, boxW, rowH - 2, 5, isNew ? '#a3341fe0' : '#0b1f1dcc');
+      GameTools.name(ctx, by < 0 ? other : nameOf(by), x + 6 + nameW / 2, y + rowH / 2 - 0.5, nameW, rowH - 5, by < 0 ? '#c3d3d0' : '#ffd36b', 12);
+      GameTools.text(ctx, '▶', x + boxW / 2, y + rowH / 2 - 0.5, 9, '#fff');
+      GameTools.name(ctx, nameOf(who), x + boxW - 6 - nameW / 2, y + rowH / 2 - 0.5, nameW, rowH - 5, '#fff', 12);
+    });
+    ctx.globalAlpha = 1;
+  },
+
+  // 톡 튀어나오는 큰 글자. ms: 나온 뒤 지난 시간, last: 보여 주는 시간
+  pop(ctx, w, y, text, size, ms, last = Infinity) {
+    if (ms < 0 || ms > last) return;
+    const p = this.clamp(ms / 260), fit = Math.min(size, w * 0.94 / GameTools.widthOf(ctx, text));
+    ctx.globalAlpha = p * this.clamp((last - ms) / 200);
+    GameTools.tag(ctx, text, w / 2, y, fit * (0.5 + 0.5 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62)), w, true, 0.1);
+    ctx.globalAlpha = 1;
+  },
+
+  // 당첨자가 가운데로 나오기 시작했는지. 그때부터는 게임이 당첨자를 따로 그리지 않는다.
+  isOut: (isRevealed, revealedMs) => isRevealed && revealedMs > 0,
+
+  // 승부가 난 순간 폭죽이 터지고, 공개하면 당첨자가 가운데로 나온다. ms: 승부가 난 뒤 공개하기 전까지 지난 시간
+  finale(ctx, w, h, { ms, isRevealed, revealedMs, name, color, from, shade = 0.72, carry = null }) {
+    if (ms <= 0) return undefined;
+    const total = ms + (isRevealed ? revealedMs : 0), zoom = isRevealed ? this.smooth(revealedMs / 800) : 0;
+    let head;
+    if (!this.isOut(isRevealed, revealedMs)) GameTools.popper(ctx, w, h, total);
+    else head = GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h }, { name, color, from, zoom, ms: total, shade, carry });
+    if (zoom < 1) {
+      ctx.save();
+      this.pop(ctx, w, h * 0.3 - zoom * h * 0.2, '우승!', Math.min(w, h) * 0.2 * (1 - zoom), total);
+      ctx.restore();
+    }
+    return head;
+  }
+};

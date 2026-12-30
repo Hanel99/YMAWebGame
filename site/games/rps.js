@@ -1,0 +1,144 @@
+// 가위바위보 토너먼트. 둘씩 겨뤄 이긴 사람만 올라간다. 홀수면 한 명은 부전승이고, 결승은 두 번 먼저 이겨야 한다.
+const RpsCup = {
+  HANDS: ['✌️', '✊', '✋'],   // 다음 것이 앞의 것을 이긴다
+  MOVE_MS: 900, SHAKE_MS: 850, SHOW_MS: 750, END_MS: 800,
+
+  plan: GameKit.memo((count, seed) => {
+    const random = GameTools.random(seed), rounds = [];
+    let left = GameKit.shuffle(Array.from({ length: count }, (_, i) => i), random), at = 0;
+    // 한 번 낸 결과. win: 이긴 쪽(0, 1), 비기면 -1. hands: 두 사람이 낸 것
+    const throwOf = win => {
+      const hand = Math.floor(random() * 3), beats = (hand + 1) % 3;
+      return { win, hands: win < 0 ? [hand, hand] : win === 0 ? [beats, hand] : [hand, beats] };
+    };
+    while (left.length > 1) {
+      const isFinal = left.length === 2, matches = [];
+      for (let i = 0; i < left.length; i += 2) {
+        if (i + 1 === left.length) { matches.push({ seats: [left[i]], win: 0, throws: [] }); continue; }
+        const win = random() < 0.5 ? 0 : 1, throws = [];
+        if (isFinal) {
+          // 1 대 1까지 가면 더 재미있으므로 자주 그렇게 한다.
+          const order = random() < 0.75 ? (random() < 0.5 ? [win, 1 - win, win] : [1 - win, win, win]) : [win, win];
+          for (const side of order) { if (random() < 0.3) throws.push(throwOf(-1)); throws.push(throwOf(side)); }
+        } else {
+          if (random() < 0.3) throws.push(throwOf(-1));
+          throws.push(throwOf(win));
+        }
+        matches.push({ seats: [left[i], left[i + 1]], win, throws });
+      }
+      const turns = Math.max(...matches.map(({ throws }) => throws.length));
+      rounds.push({ start: at, matches, isFinal, turns, size: left.length });
+      at += RpsCup.MOVE_MS + turns * (RpsCup.SHAKE_MS + RpsCup.SHOW_MS) + RpsCup.END_MS;
+      left = GameKit.shuffle(matches.map(({ seats, win }) => seats[win]), random);
+    }
+    return { rounds, winner: left[0], finishMs: rounds.length ? at : 1200 };
+  }),
+
+  create({ participants, winner, seed }) {
+    const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit;
+    const order = rounds.length ? rounds[0].matches.flatMap(({ seats }) => seats) : [0];   // 첫 판에서 선 차례
+    const TURN_MS = this.SHAKE_MS + this.SHOW_MS;
+
+    return {
+      draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
+        const t = Math.max(0, elapsed - INTRO_MS), shownMs = elapsed + (isRevealed ? revealedMs : 0);
+        const k = rounds.length ? Math.max(0, rounds.findLastIndex(({ start }) => t >= start)) : -1, round = rounds[k];
+        const inRound = round ? t - round.start : 0, playMs = inRound - this.MOVE_MS, isOut = GameKit.isOut(isRevealed, revealedMs);
+        const turn = round ? Math.min(round.turns - 1, Math.floor(playMs / TURN_MS)) : -1, turnMs = playMs - turn * TURN_MS;
+        const titleH = Math.max(34, h * 0.1);
+
+        return GameKit.frame(ctx, w, h, '#274060', () => {
+          // 대결 칸. 화면 비율에 맞춰 가장 커지는 칸 수를 고른다.
+          const cardAt = (i, n) => {
+            const areaW = w - 12, areaH = h - titleH - 8;
+            let best = null;
+            for (let cols = 1; cols <= n; cols++) {
+              const rows = Math.ceil(n / cols), cw = areaW / cols, ch = areaH / rows, size = Math.min(cw / 1.9, ch);
+              if (!best || size > best.size) best = { cols, rows, cw, ch, size };
+            }
+            const { cols, rows, cw, ch } = best, row = Math.floor(i / cols), inRow = row === rows - 1 ? n - row * cols : cols;
+            const width = Math.min(cw - 6, ch * 2.6), height = Math.min(ch - 6, cw * 0.95);
+            return { x: 6 + (i % cols + 0.5 + (cols - inRow) / 2) * cw, y: titleH + (row + 0.5) * ch, w: width, h: height };
+          };
+          const slotIn = (r, seat) => {
+            const i = r.matches.findIndex(({ seats }) => seats.includes(seat)), match = r.matches[i], card = cardAt(i, r.matches.length), side = match.seats.indexOf(seat);
+            const isAlone = match.seats.length === 1, size = Math.min(card.h * 0.5, card.w * 0.3);
+            return { x: card.x + (isAlone ? 0 : (side ? 1 : -1) * card.w * 0.26), y: card.y + card.h * 0.3, size, nameW: card.w * (isAlone ? 0.9 : 0.46), side, match, card, isAlone };
+          };
+
+          if (round) {
+            const isMoving = k > 0 && inRound < this.MOVE_MS;
+            round.matches.forEach((match, i) => {
+              const card = cardAt(i, round.matches.length);
+              ctx.globalAlpha = isMoving ? smooth(inRound / this.MOVE_MS) : 1;
+              GameTools.box(ctx, card.x - card.w / 2, card.y - card.h / 2, card.w, card.h, Math.min(16, card.h * 0.12), match.seats.length === 1 ? '#35566f' : '#345b86');
+              if (match.seats.length === 1) GameTools.text(ctx, '부전승', card.x, card.y - card.h * 0.38, Math.min(18, card.h * 0.13), '#ffd36b');
+            });
+            ctx.globalAlpha = 1;
+          }
+
+          const seats = round ? round.matches.flatMap(match => match.seats) : [0], spots = [];
+          for (const seat of seats) {
+            const person = personAt[seat];
+            if (!round) { spots.push({ seat, person, x: w / 2, y: h * 0.75, size: h * 0.35, nameW: w * 0.8, alpha: 1 }); continue; }
+            const to = slotIn(round, seat);
+            const from = k > 0 ? slotIn(rounds[k - 1], seat) : slotIn(round, winner === undefined ? seat : order[person]);
+            const near = k > 0 ? smooth(inRound / (this.MOVE_MS - 150)) : winner === undefined ? 1 : smooth(elapsed / (INTRO_MS - 200));
+            const shown = !to.isAlone && playMs >= 0 ? to.match.throws.slice(0, turn + (turnMs >= this.SHAKE_MS ? 1 : 0)) : [];
+            const need = round.isFinal ? 2 : 1, wins = shown.filter(({ win }) => win === to.side).length, losses = shown.filter(({ win }) => win === 1 - to.side).length;
+            const isWon = wins >= need, isLost = losses >= need;
+            spots.push({ seat, person, ...to, x: mix(from.x, to.x, near), y: mix(from.y, to.y, near), size: mix(from.size, to.size, near), nameW: mix(from.nameW, to.nameW, near), isMoving: near > 0 && near < 1, isLeft: to.x < from.x, wins, isWon, isLost, shown });
+          }
+          const isGone = person => isOut && person === winner;
+          for (const { person, seat, x, y, size, side, card, match, isAlone, isMoving, isLeft, isWon, isLost, shown, nameW, wins } of spots) {
+            if (isGone(person)) continue;
+            ctx.save();
+            ctx.globalAlpha = 1;
+            ctx.translate(x, y - (isWon ? Math.abs(Math.sin(shownMs / 130 + seat)) * size * 0.1 : 0));
+            if (isMoving ? isLeft : side) ctx.scale(-1, 1);
+            GameTools.person(ctx, 0, 0, size, isLost ? '#5f7389' : GameKit.color(person), seat + shownMs / 80, isMoving ? 'run' : isWon ? 'cheer' : 'ready', Math.max(1, size * 0.02));
+            ctx.restore();
+            ctx.globalAlpha = isLost ? 0.45 : 1;
+            GameTools.name(ctx, participants[person].name, x, y + (card ? card.h * 0.1 : 24), nameW, card ? card.h * 0.17 : 30, isWon ? '#ffd36b' : '#fff', 24);
+
+            // 손: 흔들다가 동시에 낸다. 먼저 끝난 대결은 마지막에 낸 손을 그대로 둔다.
+            if (match && !isAlone && playMs >= 0) {
+              const isPlaying = turn < match.throws.length && turnMs < this.SHAKE_MS, last = match.throws[Math.min(turn, match.throws.length - 1)];
+              const handSize = Math.min(card.h * 0.26, card.w * 0.17) * (isPlaying ? 1 : 1 + 0.35 * (1 - clamp((turnMs - this.SHAKE_MS) / 200)) * (turn < match.throws.length ? 1 : 0));
+              const bob = isPlaying ? Math.abs(Math.sin(turnMs / this.SHAKE_MS * Math.PI * 3)) * card.h * 0.07 : 0;
+              ctx.save();
+              ctx.translate(card.x + (side ? 1 : -1) * card.w * 0.1, card.y - card.h * 0.33 - bob);
+              GameTools.text(ctx, this.HANDS[isPlaying ? 1 : last.hands[side]], 0, 0, handSize, '#fff');
+              ctx.restore();
+            }
+            ctx.globalAlpha = 1;
+            if (round?.isFinal && card) for (let i = 0; i < 2; i++) GameTools.ball(ctx, x + (i - 0.5) * 24, card.y - card.h * 0.33, 9, i < wins ? '#ffd36b' : '#1f3a57');
+          }
+          if (round && playMs >= 0) round.matches.forEach((match, i) => {
+            const last = match.throws[turn], card = cardAt(i, round.matches.length);
+            if (last?.win === -1 && turnMs >= this.SHAKE_MS) GameTools.tag(ctx, '비겼다!', card.x, card.y - card.h * 0.08, Math.min(26, card.w * 0.13, card.h * 0.17), w, true);
+          });
+
+          if (round) {
+            const isShaking = playMs >= 0 && turn < round.turns && turnMs < this.SHAKE_MS;
+            const name = round.isFinal ? '결승전' : round.size <= 4 ? '준결승' : `${round.size}명 대결`;
+            const chant = isShaking ? ['가위', '바위', '보!'].slice(0, 1 + Math.floor(turnMs / this.SHAKE_MS * 3)).join(' ') : '';
+            GameTools.tag(ctx, chant || name, w / 2, titleH / 2 + 2, Math.min(titleH * 0.62, w * 0.09), w, true);
+          }
+          if (winner === undefined) return undefined;
+          const at = spots.find(({ person }) => person === winner);
+          return GameKit.finale(ctx, w, h, { ms: t - finishMs, isRevealed, revealedMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
+        });
+      }
+    };
+  }
+};
+
+GAMES.rps = {
+  title: '가위바위보',
+  autoReveal: true,
+  revealMs: GameKit.REVEAL_MS,
+  durationMs: (count, seed) => GameKit.INTRO_MS + RpsCup.plan(count, seed).finishMs + GameKit.OUTRO_MS,
+  create: game => RpsCup.create(game)
+};

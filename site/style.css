@@ -126,6 +126,7 @@ tr.current td { background: #fff4d9; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
+body:has(> .viewer) > header { min-height: 81px; }
 body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
 body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer > .viewer-side, .viewer .chat { display: flex; flex-direction: column; }
@@ -168,6 +169,9 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 }
 @media (min-width: 900px) and (max-width: 1180px) { .columns .row-actions { flex-direction: column; } }
 .controls { display: grid; gap: 14px; }
+/* 게임 테스트 */
+.test-buttons, .test-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.test-pair { gap: 12px 8px; align-items: end; }
 .steps { display: flex; gap: 6px; counter-reset: step; }
 .steps li { flex: 1; padding-top: 8px; border-top: 4px solid var(--line); color: var(--muted); font-size: 14px; counter-increment: step; }
 .steps li::before { content: counter(step) '. '; }
