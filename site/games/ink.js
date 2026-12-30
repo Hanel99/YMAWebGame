@@ -458,6 +458,7 @@ const InkBattle = {
         // 오른쪽 순위: 많이 모은 순서로 다섯 명
         const px = w - panelW - 2, logRowH = 23, logRows = h >= 400 ? 5 : 3, logH = 24 + logRows * logRowH;
         // 랭크 에어리어는 순위와 킬 로그 사이에 지금 점령한 사람을 보여 준다.
+        const HOLD_COLOR = '#6b8a5c';   // 칸 색에 노란빛을 30%쯤 섞은 색
         const holdH = isClam ? 0 : 50, holder = isClam ? null : sim?.holder ?? null;
         const rowH = Math.min(46, (h - 60 - logH - holdH) / 5), mid = px + panelW / 2;
         GameTools.box(ctx, px, top, panelW, 44 + rowH * 5, 10, '#17443f');
@@ -465,13 +466,13 @@ const InkBattle = {
         GameTools.text(ctx, `먼저 ${GOAL}${isClam ? '개' : '초'}`, mid, top + 31, 11, '#a9cdc8');
         ranking.slice(0, 5).forEach((a, i) => {
           const person = personAt[a.id], y = top + 42 + rowH * i;
-          const isHolding = a.id === holder && !isRevealed, isBright = isWinner(person) || isHolding;
+          const isHolding = a.id === holder && !isRevealed, isBright = isWinner(person);
           ctx.save();
           ctx.beginPath();
           ctx.rect(px, top, panelW, 44 + rowH * 5);
           ctx.clip();
-          if (isHolding) { ctx.shadowColor = '#ffe27a'; ctx.shadowBlur = 10 + Math.sin(elapsed / 160) * 5; }   // 점령 중이면 노랗게 빛난다
-          GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isHolding ? '#ffdc5e' : isWinner(person) ? '#f4b942' : '#2b716b');
+          if (isHolding) { ctx.shadowColor = '#ffe27a70'; ctx.shadowBlur = 8 + Math.sin(elapsed / 160) * 4; }   // 점령 중이면 은은하게 노란빛이 돈다
+          GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isHolding ? HOLD_COLOR : isWinner(person) ? '#f4b942' : '#2b716b');
           ctx.restore();
           const bar = (panelW - 8) * a.score / GOAL;
           if (bar > 4 && !isWinner(person)) GameTools.box(ctx, px + 4, y + rowH - 9, bar, 5, 2, this.paintColor(person));
@@ -490,13 +491,12 @@ const InkBattle = {
         const logTop = top + 44 + rowH * 5 + 5 + holdH;
         if (!isClam) {
           const y = logTop - holdH, person = holder === null ? null : personAt[holder];
-          GameTools.box(ctx, px, y, panelW, holdH - 5, 10, person === null ? '#17443f' : '#ffdc5e');
-          GameTools.text(ctx, '점령 중', mid, y + 11, 11, person === null ? '#a9cdc8' : '#6b5410');
+          GameTools.box(ctx, px, y, panelW, holdH - 5, 10, person === null ? '#17443f' : HOLD_COLOR);
+          GameTools.text(ctx, '점령 중', mid, y + 11, 11, person === null ? '#a9cdc8' : '#ffe9a3');
           if (person === null) GameTools.text(ctx, '비어 있음', mid, y + 29, 13, '#a9cdc8');
           else {
-            GameTools.ball(ctx, px + 13, y + 29, 6.5, GameTools.INK);
             GameTools.ball(ctx, px + 13, y + 29, 5, this.paintColor(person));
-            GameTools.name(ctx, participants[person].name, px + 21 + (panelW - 28) / 2, y + 29, panelW - 28, 22, GameTools.INK, 16);
+            GameTools.name(ctx, participants[person].name, px + 21 + (panelW - 28) / 2, y + 29, panelW - 28, 22, '#fff', 16);
           }
         }
         GameTools.box(ctx, px, logTop, panelW, logH, 10, '#17443f');

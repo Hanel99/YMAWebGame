@@ -4,6 +4,7 @@ const FishingCup = {
   FIGHT_MS: 1000,    // 입질이 온 뒤 끌어 올리는 시간
   SHOW_MS: 1900,     // 잡은 것을 들어 보이는 시간
   KINDS: [[12, '멸치', '#b9c9d6'], [25, '붕어', '#c9a15a'], [45, '고등어', '#5b93b8'], [70, '광어', '#a98a5c'], [100, '참돔', '#ee7d72'], [Infinity, '참치', '#4a6fae']],
+  BOATS: ['#f4b942', '#cf9340', '#ab763a'],   // 1·2·3등의 배. 금빛이 갈수록 옅어져 보통 배의 나무색에 가까워진다
   JUNK: ['장화', '빈 깡통', '미역'],
 
   plan: GameKit.memo((count, seed) => {
@@ -94,7 +95,7 @@ const FishingCup = {
             return { seat, person, x: mix(from.x, to.x, move), y: mix(from.y, to.y, move) + sway, size: to.size,
               caught: last && (t - last.at < this.SHOW_MS) ? last : null, caughtMs: last ? t - last.at : 0, fight: next && next.at - t < this.FIGHT_MS ? 1 - (next.at - t) / this.FIGHT_MS : 0 };
           });
-          const isGone = person => isOut && person === winner, leader = ranking[0]?.seat;
+          const isGone = person => isOut && person === winner;
           for (const { seat, person, x, y, size, caught, caughtMs, fight } of spots) {
             const personSize = size * 0.72, feet = y + size * 0.24;
             if (!isGone(person)) {
@@ -104,14 +105,16 @@ const FishingCup = {
               GameTools.person(ctx, 0, 0, personSize, GameKit.color(person), 0, caught && caught.junk < 0 ? 'cheer' : 'ready', Math.max(1, size * 0.015));
               ctx.restore();
             }
-            // 배. 1등은 금빛이다
+            // 배. 1·2·3등은 금빛이고 등수가 적혀 있다
+            const rank = ranking.findIndex(entry => entry.seat === seat);
             ctx.beginPath();
             ctx.moveTo(x - size * 0.52, y + size * 0.16);
             ctx.lineTo(x + size * 0.52, y + size * 0.16);
             ctx.lineTo(x + size * 0.36, y + size * 0.42);
             ctx.lineTo(x - size * 0.36, y + size * 0.42);
-            ctx.fillStyle = seat === leader ? '#f4b942' : '#8a5a34';
+            ctx.fillStyle = this.BOATS[rank] || '#8a5a34';
             ctx.fill();
+            if (this.BOATS[rank]) GameTools.text(ctx, String(rank + 1), x, y + size * 0.29, Math.max(9, size * 0.2), rank ? '#fff' : GameTools.INK);
             // 낚싯대와 찌
             if (!caught && !isGone(person)) {
               const tipX = x + size * 0.42, tipY = y - size * (fight ? 0.18 : 0.3), floatX = x + size * 0.6 + (fight ? Math.sin(shownMs / 35) * size * 0.05 : 0), floatY = y + size * (fight ? 0.37 : 0.33);
