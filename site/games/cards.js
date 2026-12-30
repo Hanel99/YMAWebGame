@@ -51,6 +51,7 @@ GAMES.cards = {
           ctx.rotate(sway);
           GameTools.person(ctx, 0, 0, ch * 0.5, GameTools.color(winner), 0, 'cheer', Math.max(1.5, ch * 0.009));
           GameTools.smile(ctx, ch * 0.5);
+          if (GameTools.isXmas) Xmas.gift(ctx, ch * 0.21, -ch * 0.07, ch * 0.14);
           ctx.restore();
           GameTools.name(ctx, participants[winner].name, 0, ch * 0.33, size * 0.9, ch * 0.28, GameTools.INK, size * 0.24);
         }

@@ -127,7 +127,7 @@ const TugWar = {
             const tagSize = Math.max(9, Math.min(20, size * 0.23));
             ctx.globalAlpha = 1 - clamp((out - 0.55) / 0.45);
             if (round && elapsed > INTRO_MS) GameTools.ball(ctx, x, y + tagSize * 0.35, tagSize * 0.28, COLORS[side]);
-            GameTools.tag(ctx, participants[person].name, x, y - size * 1.12 - (col % 2 ? tagSize * 1.05 : 0), tagSize, w, spots.length <= 8);
+            GameTools.tag(ctx, participants[person].name, x, y - size * (1.12 + GameTools.hatRoom) - (col % 2 ? tagSize * 1.05 : 0), tagSize, w, spots.length <= 8);
           }
           ctx.globalAlpha = 1;
 

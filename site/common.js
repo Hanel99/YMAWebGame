@@ -177,6 +177,10 @@ const gameOption = (game, key) => {
 const revealLength = game => gameOption(game, 'revealMs') || 0;          // 공개 연출의 길이
 const isSelfRevealing = game => Boolean(gameOption(game, 'autoReveal')); // 끝나는 순간 저절로 공개하는지
 
+// 게임을 종류별로 묶는다. [[묶음 이름, [[id, 게임], ...]], ...]
+const gameGroups = () => [['기본 게임', false], ['크리스마스 게임', true]].map(([label, isXmas]) =>
+  [label, Object.entries(GAMES).filter(([, game]) => Boolean(game.isXmas) === isXmas)]);
+
 const Stage = {
   key: '',
   scene: null,
@@ -297,7 +301,7 @@ const Stage = {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const isRevealed = game.phase === 'revealed' || this.isAutoRevealed(game);
-    const head = this.scene.draw(ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    const head = GameTools.drawScene(this.scene, game.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
     const speech = Speech.bubble();
     if (head && speech) GameTools.bubble(ctx, width, head, speech.text, speech.ms);
   },

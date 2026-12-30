@@ -208,7 +208,7 @@ GAMES.island = {
         for (const { i, f, size, x, y } of hero ? [] : spots) {
           ctx.globalAlpha = 1 - f;
           const tagSize = Math.max(9, Math.min(20, size * 0.3));
-          GameTools.tag(ctx, participants[i].name, x, y - size * 1.12, tagSize, w, isRevealed || isFinal);
+          GameTools.tag(ctx, participants[i].name, x, y - size * (1.12 + GameTools.hatRoom), tagSize, w, isRevealed || isFinal);
         }
         ctx.globalAlpha = 1;
         GameTools.countdown(ctx, 0, 0, w, h, elapsed - MOVE_MS);

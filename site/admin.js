@@ -65,7 +65,20 @@ function renderGameHint() {
   const games = checkedGames();
   $('gameHint').textContent = games.length === 0 ? '게임을 하나 이상 선택해 주세요.'
     : games.length === 1 ? `${GAMES[games[0]].title} 게임으로 바로 정합니다.` : `선택한 ${games.length}개 중 하나를 룰렛으로 뽑습니다.`;
-  $('allGames').textContent = games.length === Object.keys(GAMES).length ? '전체 해제' : '전체 선택';
+  for (const group of $('gameList').children) {
+    const inputs = [...group.querySelectorAll('input')], count = inputs.filter(input => input.checked).length;
+    group.querySelector('.count').textContent = `${count}/${inputs.length}`;
+    group.querySelector('.all').textContent = count === inputs.length ? '전체 해제' : '전체 선택';
+  }
+}
+
+// group 안의 게임을 모두 고르거나(이미 다 골랐으면 해제), isOnly면 그 묶음만 고르고 나머지는 해제한다.
+function checkGroup(group, isOnly) {
+  const inputs = [...group.querySelectorAll('input')], isAll = inputs.every(input => input.checked);
+  if (isOnly) for (const input of $('gameList').querySelectorAll('input')) input.checked = false;
+  for (const input of inputs) input.checked = isOnly || !isAll;
+  renderGameHint();
+  renderControls();
 }
 
 function pickGame() {
@@ -260,6 +273,8 @@ function renderControls() {
   $('abort').disabled = locked;
   $('clearSpeech').hidden = !Speech.text();
   $('clearSpeech').disabled = locked;
+  if (!busy) $('xmas').checked = Boolean(show.isXmas);
+  $('xmas').disabled = locked;
   // 게임을 고른 뒤부터 추첨이 끝날 때까지 바꿀 수 있다.
   $('speedArea').hidden = !(phase === 'drawing' ? !Stage.isFinished(game) : phase === 'picked' && hasPeople);
   for (const button of $('speeds').children) {
@@ -360,21 +375,23 @@ $('draw').addEventListener('click', draw);
 $('reveal').addEventListener('click', reveal);
 $('next').addEventListener('click', () => save(show => Rounds.next(show)));
 $('abort').addEventListener('click', abort);
-$('gameList').append(...Object.entries(GAMES).map(([id, game]) => {
-  const input = make('input');
-  input.type = 'checkbox';
-  input.value = id;
-  input.checked = true;
-  return make('label', '', input, game.title);
+$('gameList').append(...gameGroups().map(([label, games]) => {
+  const group = make('div', 'game-group');
+  group.setAttribute('role', 'group');
+  group.setAttribute('aria-label', label);
+  const only = makeButton('이것만 선택', () => checkGroup(group, true), 'link');
+  const all = makeButton('', () => checkGroup(group, false), 'link all');
+  group.append(make('p', 'game-group-title', make('strong', '', label), make('span', 'count'), only, all), make('div', 'game-list', ...games.map(([id, game]) => {
+    const input = make('input');
+    input.type = 'checkbox';
+    input.value = id;
+    input.checked = true;
+    return make('label', '', input, game.title);
+  })));
+  return group;
 }));
 $('gameList').addEventListener('change', () => { renderGameHint(); renderControls(); });
-$('allGames').addEventListener('click', () => {
-  const inputs = [...document.querySelectorAll('#gameList input')];
-  const isAll = inputs.every(input => input.checked);
-  for (const input of inputs) input.checked = !isAll;
-  renderGameHint();
-  renderControls();
-});
+$('xmas').addEventListener('change', () => { const isOn = $('xmas').checked; save(show => Rounds.setXmas(show, isOn)); });
 $('speeds').append(...Rounds.SPEEDS.map(speed => {
   const button = makeButton(`${speed}배`, () => save(show => Rounds.setSpeed(show, speed, store.now())));
   button.value = speed;

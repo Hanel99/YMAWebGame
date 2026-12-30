@@ -58,7 +58,7 @@ GAMES.race = {
           // 가림막에 다가가면 닉네임이 사라져, 이름표만 밖으로 삐져나오지 않는다.
           ctx.globalAlpha = Math.max(isRevealed ? alpha * opened : 0, clamp((curtain - x) / size - 0.3));
           if (ctx.globalAlpha > 0) {
-            const tagY = Math.max(top + tagSize * 0.7, ground - size * 1.02 - tagSize * (isWinner ? 0.9 : 0.5));
+            const tagY = Math.max(top + tagSize * 0.7, ground - size * (1.02 + GameTools.hatRoom) - tagSize * (isWinner ? 0.9 : 0.5));
             GameTools.tag(ctx, participants[i].name, x, tagY, isWinner ? Math.max(14, tagSize) : tagSize, w, isWinner);
           }
         }

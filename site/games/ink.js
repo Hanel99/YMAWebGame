@@ -423,7 +423,7 @@ const InkBattle = {
             GameTools.text(ctx, String(a.score), x + size * 0.42, y - size * 0.45, size * 0.34, GameTools.INK);
           }
           if (named.has(a.id)) {
-            const tagY = Math.max(top + 12, y - size * 1.12);
+            const tagY = Math.max(top + 12, y - size * (1.12 + GameTools.hatRoom));
             GameTools.tag(ctx, participants[person].name, Math.min(x, left + arenaW - 24), tagY, Math.max(9, Math.min(13, size * 0.34)), left + arenaW);
           }
         }

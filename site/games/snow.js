@@ -194,7 +194,7 @@ const SnowFight = {
           const tagSize = Math.max(9, Math.min(18, size * 0.27));
           for (const { a, person, x, y, isGone } of spots) {
             if (a.outAt >= 0 || isGone) continue;
-            GameTools.tag(ctx, participants[person].name, x, y - size * 1.2, tagSize, w, sim.left <= 8);
+            GameTools.tag(ctx, participants[person].name, x, y - size * (1.2 + GameTools.hatRoom), tagSize, w, sim.left <= 8);
             for (let i = 0; i < sim.lives; i++) GameTools.ball(ctx, x + (i - (sim.lives - 1) / 2) * tagSize * 0.6, y + tagSize * 0.45, tagSize * 0.22, i < a.life ? '#e0453a' : '#9db2c0');
           }
 

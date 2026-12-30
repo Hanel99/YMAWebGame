@@ -158,6 +158,9 @@ const Rounds = {
     show.speed = speed;
   },
 
+  // 기본 게임을 크리스마스 분위기로 보여 줄지. 모든 화면에 함께 적용되고 다음 게임에도 이어진다.
+  setXmas(show, isOn) { show.isXmas = isOn; },
+
   // isAuto: 끝나는 순간 바로 공개하는 게임. 공개한 시각을 끝난 시각으로 적어, 모든 화면의 연출이 끊기지 않고 이어지게 한다.
   reveal(show, now, durationMs, isAuto = false) {
     const game = show.game;

@@ -99,12 +99,32 @@ const GameTools = {
     ctx.stroke();
   },
 
+  isXmas: false,   // 크리스마스 분위기로 그리는 중인지. drawScene이 켜고 끈다
+  get hatRoom() { return this.isXmas ? 0.16 : 0; },   // 머리 위의 이름표가 모자를 가리지 않게 더 올리는 정도(키에 대한 비율)
+
+  // 한 장면을 그린다. isXmas면 기본 게임에도 눈, 산타 모자, 당첨자의 선물 상자를 더한다. (크리스마스 게임은 원래 그 모습이다)
+  drawScene(scene, type, isXmas, ctx, w, h, ...rest) {
+    this.isXmas = Boolean(isXmas) && !GAMES[type]?.isXmas;
+    try {
+      const head = scene.draw(ctx, w, h, ...rest);
+      if (this.isXmas) Xmas.flakes(ctx, w, h, performance.now(), 45);
+      return head;
+    } finally {
+      this.isXmas = false;
+    }
+  },
+
   // x: 가운데, ground: 발밑, size: 키, stride: 달리는 동작의 진행 정도
   // pose: 'ready'(출발 전), 'run', 'cheer'(우승), 'stop'
   // outline: 테두리 두께. 같은 모습을 조금 두껍게 먼저 그려 테두리로 남긴다
   person(ctx, x, ground, size, color, stride, pose, outline = 0) {
     if (outline > 0) this.figure(ctx, x, ground, size, this.INK, stride, pose, outline);
     this.figure(ctx, x, ground, size, color, stride, pose, 0);
+    if (!this.isXmas) return;
+    ctx.save();
+    ctx.translate(x, ground);
+    Xmas.hat(ctx, size, pose === 'run' ? stride : null);
+    ctx.restore();
   },
 
   figure(ctx, x, ground, size, color, stride, pose, extra) {
@@ -199,6 +219,7 @@ const GameTools = {
   // 말풍선을 달 머리 위 자리 { x, y }를 돌려준다. 게임의 draw는 이것을 그대로 돌려주면 된다.
   hero(ctx, area, { name, color, from, zoom, ms, shade = 0.6, carry = null }) {
     const { left, top, width, height } = area;
+    if (this.isXmas) carry ||= big => Xmas.gift(ctx, 0, -big * 1.27, big * 0.36);
     const mix = (a, b) => a + (b - a) * zoom;
     const { jump, sway } = this.joy(ms);
     const size = mix(from.size, Math.min(height * 0.46, width * 0.55));

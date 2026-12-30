@@ -116,7 +116,7 @@ const FreezeGame = {
           for (const { person, x, y, size, out } of spots) {
             if (isGone(person) || out >= 1) continue;
             ctx.globalAlpha = 1 - out;
-            GameTools.tag(ctx, participants[person].name, x, y - size * 1.13, tagSize, w, spots.length <= 8);
+            GameTools.tag(ctx, participants[person].name, x, y - size * (1.13 + GameTools.hatRoom), tagSize, w, spots.length <= 8);
             if (out > 0) GameTools.tag(ctx, '탈락!', x, y - size * (0.5 + out * 0.3), tagSize * 1.3, w, true);
           }
           ctx.globalAlpha = 1;

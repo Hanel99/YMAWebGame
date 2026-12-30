@@ -130,7 +130,7 @@ const BombPass = {
             ctx.fillStyle = '#0d0a14';
             ctx.fillRect(-10, -10, w + 20, h + 20);
             for (const { seat, person, x, y, size } of list) {
-              GameTools.person(ctx, x + Math.sin(shownMs / 24 + seat) * size * 0.015, y, size, '#3a3050', 0, 'ready');
+              GameTools.figure(ctx, x + Math.sin(shownMs / 24 + seat) * size * 0.015, y, size, '#3a3050', 0, 'ready', 0);
               GameTools.tag(ctx, participants[person].name, x, y + 16, Math.max(9, Math.min(20, size * 0.24)), w, true);
             }
             const flicker = 0.75 + Math.sin(shownMs / 47) * 0.15 + Math.sin(shownMs / 19) * 0.1, spark = Math.min(w, h) * 0.12 * flicker * (isRevealed ? 1.5 : 1);

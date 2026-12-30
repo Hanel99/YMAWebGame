@@ -21,10 +21,15 @@ const TestPage = {
   lastFrame: 0,
 
   start() {
-    $('game').replaceChildren(...Object.entries(GAMES).map(([id, game]) => new Option(game.title, id)));
+    $('game').replaceChildren(...gameGroups().map(([label, games]) => {
+      const group = make('optgroup');
+      group.label = label;
+      group.append(...games.map(([id, game]) => new Option(game.title, id)));
+      return group;
+    }));
     this.readAddress();
     for (const id of ['game', 'count', 'winner', 'seed']) $(id).addEventListener('change', () => this.setUp());
-    $('speed').addEventListener('change', () => this.saveAddress());
+    for (const id of ['speed', 'xmas']) $(id).addEventListener('change', () => this.saveAddress());
     $('play').addEventListener('click', () => this.togglePlay());
     $('restart').addEventListener('click', () => { this.seek(0); this.isPlaying = true; });
     $('reveal').addEventListener('click', () => { this.seek(this.duration); this.isRevealed = true; });
@@ -54,11 +59,13 @@ const TestPage = {
     $('seed').value = saved.get('seed') || this.randomSeed();
     $('speech').value = saved.get('speech') ?? this.SPEECH;
     $('speed').value = saved.get('speed') || '1';
+    $('xmas').checked = saved.get('xmas') === '1';
     if ($('speed').selectedIndex < 0) $('speed').value = '1';
   },
 
   saveAddress() {
     const values = ['game', 'count', 'winner', 'seed', 'speed', 'speech'].map(id => [id, $(id).value]);
+    if ($('xmas').checked) values.push(['xmas', '1']);
     history.replaceState(null, '', '#' + new URLSearchParams(values));
   },
 
@@ -91,7 +98,9 @@ const TestPage = {
       : Number($('winner').value);
     this.game = { type: $('game').value, participants, seed, winner };
     $('stageCount').textContent = `참가자 ${participants.length}명`;
-    $('stageTitle').textContent = GAMES[this.game.type].title;
+    const { title, sceneTitle } = GAMES[this.game.type];
+    $('stageTitle').textContent = sceneTitle ? `${title} (${sceneTitle(seed)})` : title;   // 장면이 여럿인 게임은 이번 판의 장면도 알려 준다
+    $('xmas').disabled = Boolean(GAMES[this.game.type].isXmas);   // 크리스마스 게임은 원래 그 모습이다
     this.duration = gameDuration(this.game);
     $('time').max = Math.ceil(this.duration);
     this.scene = null;
@@ -168,7 +177,7 @@ const TestPage = {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     if (this.pick) { this.pick.scene.draw(ctx, width, height, this.pick.elapsed); return; }
-    const head = this.scene.draw(ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
+    const head = GameTools.drawScene(this.scene, this.game.type, $('xmas').checked, ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
     // 실제 추첨처럼 공개 연출이 끝나면 쓰는 중 표시가 나오고, 이어서 한마디가 나온다. 고치는 동안에도 쓰는 중으로 보여 준다.
     const text = $('speech').value.trim(), now = performance.now();
     if (!head || !text || this.revealedMs < revealLength(this.game)) return;
