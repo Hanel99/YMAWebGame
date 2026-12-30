@@ -104,14 +104,20 @@ const GameTools = {
 
   // x: 가운데, ground: 발밑, size: 키, stride: 달리는 동작의 진행 정도
   // pose: 'ready'(출발 전), 'run', 'cheer'(우승), 'stop'
-  person(ctx, x, ground, size, color, stride, pose) {
+  // outline: 테두리 두께. 같은 모습을 조금 두껍게 먼저 그려 테두리로 남긴다
+  person(ctx, x, ground, size, color, stride, pose, outline = 0) {
+    if (outline > 0) this.figure(ctx, x, ground, size, this.INK, stride, pose, outline);
+    this.figure(ctx, x, ground, size, color, stride, pose, 0);
+  },
+
+  figure(ctx, x, ground, size, color, stride, pose, extra) {
     const isRunning = pose === 'run';
     const swing = isRunning ? Math.sin(stride) : 0;
     const bounce = isRunning ? Math.abs(Math.cos(stride)) * size * 0.06 : 0;
     const lean = isRunning ? size * 0.09 : 0;
     const hipY = ground - size * 0.42 - bounce, neckY = hipY - size * 0.3;
     ctx.strokeStyle = ctx.fillStyle = color;
-    ctx.lineWidth = Math.max(2, size * 0.11);
+    ctx.lineWidth = Math.max(2, size * 0.11) + extra * 2;
     ctx.lineCap = ctx.lineJoin = 'round';
     for (const side of [1, -1]) {
       const leg = side * swing;
@@ -126,7 +132,7 @@ const GameTools = {
     ctx.lineTo(x + lean, neckY);
     ctx.stroke();
     ctx.beginPath();
-    ctx.arc(x + lean * 1.4, neckY - size * 0.13, size * 0.13, 0, Math.PI * 2);
+    ctx.arc(x + lean * 1.4, neckY - size * 0.13, size * 0.13 + extra, 0, Math.PI * 2);
     ctx.fill();
   },
 
@@ -214,7 +220,7 @@ const GameTools = {
     ctx.save();
     ctx.translate(x, ground - jump * size);
     ctx.rotate(sway);
-    this.person(ctx, 0, 0, size, color, 0, ms > 0 ? 'cheer' : 'ready');
+    this.person(ctx, 0, 0, size, color, 0, ms > 0 ? 'cheer' : 'ready', Math.max(1.5, size * 0.018));
     if (ms > 0) this.smile(ctx, size);
     carry?.(size);
     ctx.restore();
@@ -343,8 +349,9 @@ const GameTools = {
     if (text === null) {
       for (let i = 0; i < 3; i++) this.ball(ctx, x + boxW / 2 + (i - 1) * 17, y + boxH / 2 - Math.max(0, Math.sin(ms / 170 - i * 0.9)) * 7, 5, this.INK);
     } else {
-      // 말하는 것처럼 한 글자씩 나온다.
-      let left = Math.floor(ms / 55);
+      // 말하는 것처럼 한 글자씩 나온다. 길면 더 빨라져서 0.5초 안에 다 나온다.
+      const total = lines.reduce((sum, line) => sum + [...line].length, 0);
+      let left = Math.floor(ms / Math.min(40, 500 / total));
       ctx.fillStyle = this.INK;
       ctx.font = `800 ${size}px ${this.FONT}`;
       ctx.textAlign = 'left';

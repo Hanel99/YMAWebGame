@@ -49,7 +49,7 @@ GAMES.cards = {
           ctx.save();
           ctx.translate(0, ch * 0.14 - jump * size * 0.6);
           ctx.rotate(sway);
-          GameTools.person(ctx, 0, 0, ch * 0.5, GameTools.color(winner), 0, 'cheer');
+          GameTools.person(ctx, 0, 0, ch * 0.5, GameTools.color(winner), 0, 'cheer', Math.max(1.5, ch * 0.009));
           GameTools.smile(ctx, ch * 0.5);
           ctx.restore();
           GameTools.name(ctx, participants[winner].name, 0, ch * 0.33, size * 0.9, ch * 0.28, GameTools.INK, size * 0.24);

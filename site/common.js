@@ -21,7 +21,6 @@ function makeButton(text, onClick, className) {
   return button;
 }
 
-const formatTime = at => new Date(at).toLocaleString('ko-KR', { month: 'long', day: 'numeric', hour: 'numeric', minute: '2-digit' });
 const formatDate = at => new Date(at).toLocaleDateString('ko-KR', { year: 'numeric', month: 'long', day: 'numeric' });
 
 let toastTimer;
@@ -92,8 +91,7 @@ const roundLabel = round => `${round.no}라운드` + (round.provider ? `, ${roun
 
 function makeWinnerCell({ winner }) {
   if (!winner) return make('td', 'no-winner', '-');
-  return make('td', 'won', make('b', '', winner.name),
-    make('small', '', `참가자 ${winner.total}명, ${formatTime(winner.at)}`));
+  return make('td', 'won', make('b', '', winner.name));
 }
 
 function winnerSummary(rounds) {

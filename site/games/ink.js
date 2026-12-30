@@ -7,7 +7,10 @@
 const InkBattle = {
   STEP_MS: 1000 / 30,
   LIMIT_MS: 45000,
-  INTRO_MS: 1500,
+  INTRO_MS: 1500,      // 각자 출발 자리로 가는 시간
+  COUNTDOWN: ['3', '2', '1', 'Start!'],   // 자리를 잡은 뒤 하나씩 보여 주고 나서 싸움을 시작한다
+  COUNT_MS: 500,       // 하나를 보여 주는 시간
+  get START_MS() { return this.INTRO_MS + this.COUNTDOWN.length * this.COUNT_MS; },
   FINISH_MS: 1200,     // 싸움이 끝나고 FINISH! 띠가 화면을 감는 시간
   REVEAL_MS: 1700,     // 공개한 뒤 띠가 걷히고 우승자가 크게 나올 때까지의 시간
   // 랭크 에어리어에서 이기는 데 필요한 점령 시간. [이 인원까지, 초]
@@ -209,7 +212,7 @@ const InkBattle = {
   },
 
   durationMs(mode, count, seed) {
-    return this.INTRO_MS + this.plan(mode, count, seed).steps * this.STEP_MS + this.FINISH_MS;
+    return this.START_MS + this.plan(mode, count, seed).steps * this.STEP_MS + this.FINISH_MS;
   },
 
   // ---------- 그리기 ----------
@@ -277,7 +280,7 @@ const InkBattle = {
   },
 
   createScene(mode, { participants, winner, seed }) {
-    const { INTRO_MS, STEP_MS, ZONE } = this;
+    const { INTRO_MS, START_MS, STEP_MS, ZONE } = this;
     const GOAL = this.goal(mode, participants.length);
     const count = participants.length, isClam = mode === 'clam', isStarted = winner !== undefined;
     const dice = GameTools.random(seed ^ 0x5bd1e995);   // 자리 배정과 장식용
@@ -319,8 +322,8 @@ const InkBattle = {
 
     return {
       draw: (ctx, w, h, elapsed, isRevealed, revealedMs) => {
-        const endMs = plan ? INTRO_MS + plan.steps * STEP_MS : Infinity;
-        const simMs = plan ? Math.min(plan.steps * STEP_MS, Math.max(0, elapsed - INTRO_MS)) : 0;
+        const endMs = plan ? START_MS + plan.steps * STEP_MS : Infinity;
+        const simMs = plan ? Math.min(plan.steps * STEP_MS, Math.max(0, elapsed - START_MS)) : 0;
         const targetSteps = plan ? Math.min(plan.steps, isRevealed ? plan.steps : Math.ceil(simMs / STEP_MS - 1e-6)) : 0;
         while (steps < targetSteps) { sim.step(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS));
@@ -424,6 +427,16 @@ const InkBattle = {
           GameTools.text(ctx, '×', toX(splat.x), toY(splat.y) - size * p * 0.6, size * 0.9, GameTools.INK);
         }
         ctx.globalAlpha = 1;
+
+        // 출발 신호. 글자마다 크게 나타났다가 제 크기로 줄어들며 자리를 잡는다.
+        if (elapsed >= INTRO_MS && elapsed < START_MS) {
+          const at = (elapsed - INTRO_MS) / this.COUNT_MS, index = Math.floor(at), text = this.COUNTDOWN[index];
+          const p = clamp((at - index) / 0.35), pop = 1 + 0.7 * (1 - p) ** 2;
+          const full = Math.min(arenaH * 0.4, arenaW * 0.8 / GameTools.widthOf(ctx, text));
+          ctx.globalAlpha = 0.3 + 0.7 * p;
+          GameTools.tag(ctx, text, left + arenaW / 2, top + arenaH / 2, full * pop, Infinity, true);
+          ctx.globalAlpha = 1;
+        }
 
         // 우승자: 자기 잉크 위에서 폴짝폴짝 뛰며 좋아한다.
         let head;
