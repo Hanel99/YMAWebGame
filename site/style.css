@@ -212,6 +212,7 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .check .hint { font-weight: 400; }
 .game-list { display: flex; flex-wrap: wrap; gap: 4px 18px; }
 .game-list label { display: flex; align-items: center; gap: 8px; min-height: 40px; font-size: 16px; cursor: pointer; }
+.multi { margin-left: -3px; padding: 1px 6px; border-radius: 5px; background: #ffebb0; color: #7a3500; font-size: 12px; font-weight: 700; white-space: nowrap; }
 .game-list input { width: 20px; height: 20px; min-height: 0; accent-color: var(--felt); }
 .participants .remove { min-height: 24px; width: 24px; margin-right: -6px; padding: 0; border: 0; background: none; color: #a12616; font-size: 18px; line-height: 1; }
 .row-actions { display: flex; justify-content: flex-end; gap: 6px; }

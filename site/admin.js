@@ -559,7 +559,7 @@ $('gameList').append(...gameGroups().map(([label, games]) => {
     input.type = 'checkbox';
     input.value = id;
     input.checked = true;
-    return make('label', '', input, game.title);
+    return make('label', '', input, game.title, ...(game.isMulti ? [make('small', 'multi', `${Rounds.MAX_WINNERS}명까지`)] : []));
   })));
   return group;
 }));

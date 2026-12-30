@@ -25,7 +25,7 @@ const TestPage = {
     $('game').replaceChildren(...gameGroups().map(([label, games]) => {
       const group = make('optgroup');
       group.label = label;
-      group.append(...games.map(([id, game]) => new Option(game.title, id)));
+      group.append(...games.map(([id, game]) => new Option(game.title + (game.isMulti ? ` (당첨자 ${$('goal').options.length}명까지)` : ''), id)));
       return group;
     }));
     this.readAddress();
