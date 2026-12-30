@@ -218,7 +218,7 @@ GAMES.lottery = {
           .filter(({ i }) => !(i === winner && elapsed >= MIX_END));
         for (const { x, y, i } of shown) {
           ctx.globalAlpha = 1 - 0.5 * dim;
-          if (hidden < 1) GameTools.ball(ctx, x, y, small, GameTools.color(i));
+          if (hidden < 1) GameTools.ball(ctx, x, y, small, GameTools.personColor(i));
           ctx.globalAlpha *= hidden;
           GameTools.ball(ctx, x, y, small, '#d6dfe6');
         }
@@ -254,7 +254,7 @@ GAMES.lottery = {
               const since = revealedMs - BURST, grow = clamp(since / 600);
               if (since < 900) capsule(ctx, x, y, radius, Math.max(0.001, 1 - (1 - since / 900) ** 2));
               head = GameTools.hero(ctx, area, {
-                name: participants[winner].name, color: GameTools.color(winner),
+                name: participants[winner].name, color: GameTools.personColor(winner),
                 from: { x, ground: y + radius * 0.5, size: radius }, zoom: 1 - (1 - grow) ** 3, ms: since, shade: 0
               });
             }

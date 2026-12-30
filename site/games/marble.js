@@ -361,7 +361,7 @@ const MarbleRun = {
   },
 
   // ---------- 그리기 ----------
-  color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
+  color: i => GameTools.personColor(i),
 
   createScene({ participants, winner, seed }) {
     const { WIDTH, START_Y, INTRO_MS, START_MS } = this;

@@ -14,7 +14,7 @@ const GameKit = {
   clamp: v => Math.max(0, Math.min(1, v)),
   smooth(v) { const p = GameKit.clamp(v); return p * p * (3 - 2 * p); },
   mix: (a, b, v) => a + (b - a) * v,
-  color: i => `hsl(${(i * 137.5 + 40) % 360} 80% 62%)`,
+  color: i => GameTools.personColor(i),
 
   // 인원과 seed가 같으면 다시 계산하지 않는다. 길이를 매 프레임 물어보기 때문이다.
   memo(make) {

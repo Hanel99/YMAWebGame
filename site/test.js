@@ -97,6 +97,7 @@ const TestPage = {
       ? Math.floor(GameTools.random(seed ^ 0x2f6e2b1)() * participants.length)
       : Number($('winner').value);
     this.game = { type: $('game').value, participants, seed, winner };
+    GameTools.setPeople(participants);
     $('stageCount').textContent = `참가자 ${participants.length}명`;
     const { title, sceneTitle } = GAMES[this.game.type];
     $('stageTitle').textContent = sceneTitle ? `${title} (${sceneTitle(seed)})` : title;   // 장면이 여럿인 게임은 이번 판의 장면도 알려 준다

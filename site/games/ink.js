@@ -214,7 +214,7 @@ const InkBattle = {
   },
 
   // ---------- 그리기 ----------
-  hue: i => (i * 137.5 + 15) % 360,
+  hue: i => GameTools.hue(i),
   paintColor(i) { return `hsl(${this.hue(i)} 78% 58%)`; },
   lightColor(i) { return `hsl(${this.hue(i)} 90% 76%)`; },   // 어두운 바탕에 쓰는 글자
   bodyColor(i) { return `hsl(${this.hue(i)} 70% 24%)`; },

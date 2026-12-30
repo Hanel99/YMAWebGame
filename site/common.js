@@ -122,6 +122,19 @@ const WinnerTabs = {
   }
 };
 
+// ---------- 사람마다 정해 둔 색 ----------
+// 관리자 화면이 아직 색을 정해 주지 않은 사람은 ID로 임시 색을 만든다.
+function colorNumber(id) {
+  return view.show.colors?.[id] ?? [...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) % 997, 7);
+}
+
+// 게임 속 캐릭터와 같은 색의 점을 앞에 달고, 글자도 같은 계열의 진한 색으로 쓴다.
+function makeName(tag, name, number) {
+  const el = make(tag, 'who', name);
+  el.style.setProperty('--hue', GameTools.hueOf(number));
+  return el;
+}
+
 // ---------- 닉네임 ----------
 // 연습 모드는 탭마다 다른 사람이므로 탭별로 기억한다.
 const nameStorage = () => store.mode === 'practice' ? sessionStorage : localStorage;
@@ -195,7 +208,7 @@ const Stage = {
     $('stageMessage').textContent = this.message(show, round, entries);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
     $('onlineList').replaceChildren(...online.map(p =>
-      make('li', '', p.name + (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
+      make('li', '', makeName('span', p.name, colorNumber(p.id)), (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
 
     const participants = game?.participants || [];
     this.renderPeople(game);
@@ -224,7 +237,7 @@ const Stage = {
     list.replaceChildren(...participants.map((p, i) => {
       const isWinner = game.phase === 'revealed' && !this.isRevealing(game, view.show.rounds) && i === game.winner;
       return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
-        p.name, ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
+        makeName('span', p.name, p.color ?? i), ...(this.makePersonButton ? [this.makePersonButton(p)] : []));
     }));
   },
 
@@ -241,6 +254,7 @@ const Stage = {
     }
     if (key === this.key) return;
     this.key = key;
+    GameTools.setPeople(game?.participants || []);
     this.scene = create?.() || null;
     $('canvas').hidden = !this.scene;
   },

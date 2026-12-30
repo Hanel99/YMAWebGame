@@ -49,7 +49,7 @@ GAMES.cards = {
           ctx.save();
           ctx.translate(0, ch * 0.14 - jump * size * 0.6);
           ctx.rotate(sway);
-          GameTools.person(ctx, 0, 0, ch * 0.5, GameTools.color(winner), 0, 'cheer', Math.max(1.5, ch * 0.009));
+          GameTools.person(ctx, 0, 0, ch * 0.5, GameTools.personColor(winner), 0, 'cheer', Math.max(1.5, ch * 0.009));
           GameTools.smile(ctx, ch * 0.5);
           if (GameTools.isXmas) Xmas.gift(ctx, ch * 0.21, -ch * 0.07, ch * 0.14);
           ctx.restore();

@@ -54,7 +54,7 @@ GAMES.race = {
           const pose = elapsed <= 0 ? 'ready' : isWinner ? 'cheer' : p < 1 ? 'run' : 'stop';
           const alpha = isRevealed && !isWinner ? 1 - 0.6 * opened : 1;
           ctx.globalAlpha = alpha;
-          GameTools.person(ctx, x, ground, size, GameTools.color(i), runner.stride + elapsed / 75, pose);
+          GameTools.person(ctx, x, ground, size, GameTools.personColor(i), runner.stride + elapsed / 75, pose);
           // 가림막에 다가가면 닉네임이 사라져, 이름표만 밖으로 삐져나오지 않는다.
           ctx.globalAlpha = Math.max(isRevealed ? alpha * opened : 0, clamp((curtain - x) / size - 0.3));
           if (ctx.globalAlpha > 0) {
@@ -77,7 +77,7 @@ GAMES.race = {
         }
         if (hero) {
           return GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
-            { name: participants[winner].name, color: GameTools.color(winner), from: hero, zoom, ms: revealedMs - 1000 });
+            { name: participants[winner].name, color: GameTools.personColor(winner), from: hero, zoom, ms: revealedMs - 1000 });
         }
       }
     };

@@ -6,7 +6,14 @@ const GameTools = {
   INK: '#1d2b3a',
   FONT: "system-ui, 'Malgun Gothic', sans-serif",
 
-  color(i) { return this.COLORS[i % this.COLORS.length]; },
+  color(i) { return this.COLORS[i % this.COLORS.length]; },   // 색종이 같은 장식의 색
+
+  // 사람의 색. 사람마다 정해 둔 색 번호가 있어(rounds.js의 colorFor), 어느 게임에서나 채팅의 닉네임과 같은 색이 된다.
+  numbers: [],     // 지금 장면의 참가자 순서대로 놓은 색 번호
+  setPeople(participants) { this.numbers = participants.map((p, i) => p.color ?? i); },
+  hueOf: number => (number * 137.5 + 40) % 360,
+  hue(i) { return this.hueOf(this.numbers[i] ?? i); },
+  personColor(i) { return `hsl(${this.hue(i)} 80% 62%)`; },
 
   // 같은 seed면 어느 기기에서나 같은 순서로 0 이상 1 미만의 값을 돌려주는 함수를 만든다.
   random(seed) {

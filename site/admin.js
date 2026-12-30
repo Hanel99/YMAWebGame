@@ -272,6 +272,20 @@ async function closeRecruitIfDue() {
   }
 }
 
+// 새로 들어온 사람에게 색을 정해 준다.
+let coloringUntil = 0;
+async function giveColorsIfNeeded() {
+  if (!isAdmin || busy || !view?.connected) return;
+  const now = store.now(), ids = view.online.map(p => p.id);
+  if (now < coloringUntil || ids.every(id => view.show.colors?.[id] !== undefined)) return;
+  coloringUntil = now + 3000;
+  try {
+    await store.mutate(show => Rounds.giveColors(show, ids));
+  } catch (error) {
+    console.warn(error);   // 색은 없어도 진행할 수 있고, 잠시 뒤 다시 시도한다
+  }
+}
+
 // 끝나는 순간 바로 공개하는 게임은 공개하기를 대신 눌러 준다.
 let revealingUntil = 0;
 async function autoReveal() {
@@ -547,9 +561,18 @@ EntryPopup.start();
 Chat.start();
 Speech.start();
 $('clearChat').addEventListener('click', clearChat);
-$('clearSpeech').addEventListener('click', () => save(show => { if (show.game) delete show.game.speech; }));
+$('clearSpeech').addEventListener('click', async () => {
+  const messages = Chat.findSpeech(Speech.winner()?.id, Speech.text());
+  if (!await save(show => { if (show.game) delete show.game.speech; })) return;
+  try {
+    await Promise.all(messages.map(message => store.removeChat(message.n)));
+  } catch (error) {
+    toast(explainError(error));
+  }
+});
 setInterval(() => {
   closeRecruitIfDue();
   autoReveal();
+  giveColorsIfNeeded();
   if (isAdmin && ['picked', 'drawing'].includes(view?.show.game?.phase)) renderControls();
 }, 200);

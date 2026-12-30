@@ -1,5 +1,7 @@
 // 채팅과 당첨자의 한마디 (관전, 관리자 공통)
 const Chat = {
+  // 당첨자의 한마디로 남긴 메시지는 글 앞에 이 보이지 않는 글자를 붙여 보통 채팅과 구별한다.
+  SPEECH: '\u2063',
   COOLDOWN_MS: 700,
   key: null,
   sentAt: 0,
@@ -37,7 +39,7 @@ const Chat = {
 
   render() {
     const messages = view.chat;
-    const key = messages.map(message => message.n + '/' + message.at).join();
+    const key = messages.map(message => [message.n, message.at, colorNumber(message.uid)].join('/')).join();
     if (key === this.key) return;
     const isFirst = this.key === null, wasAtEnd = this.sticksToEnd;
     const last = messages[messages.length - 1];
@@ -45,14 +47,28 @@ const Chat = {
     this.key = key;
     this.lastN = last?.n ?? this.lastN;
     $('chatEmpty').hidden = messages.length > 0;
-    $('chatList').replaceChildren(...messages.map(message => make('li', message.uid === store.me ? 'mine' : '',
-      make('b', '', message.name + (message.admin ? ' (관리자)' : '')), make('span', '', message.text), ...this.makeButtons(message))));
+    $('chatList').replaceChildren(...messages.map(message => this.makeItem(message)));
     if (isFirst || wasAtEnd || last?.uid === store.me) this.toEnd();
     else if (isNew) $('chatJump').hidden = false;
   },
 
+  isSpeech(message) { return message.text.startsWith(this.SPEECH); },
+
+  // 당첨자의 한마디가 먼저다. 관리자가 당첨되어 남긴 말도 당첨자로 보인다.
+  makeItem(message) {
+    const isSpeech = this.isSpeech(message), badge = isSpeech ? '당첨자' : message.admin && message.name !== '관리자' ? '관리자' : '';
+    return make('li', isSpeech ? 'from-winner' : message.admin ? 'from-admin' : '',
+      makeName('b', message.name, colorNumber(message.uid)), ...(badge ? [make('small', 'badge', badge)] : []),
+      make('span', '', message.text.replaceAll(this.SPEECH, '')), ...this.makeButtons(message));
+  },
+
+  // 말풍선의 한마디를 지울 때 채팅에 남은 같은 말도 찾아 지운다.
+  findSpeech(uid, text) {
+    return view.chat.filter(message => message.uid === uid && message.text === this.SPEECH + text);
+  },
+
   async send() {
-    const input = $('chatText'), text = input.value.trim();
+    const input = $('chatText'), text = input.value.replaceAll(this.SPEECH, '').trim();
     if (!text || !myName) return;
     if (Date.now() - this.sentAt < this.COOLDOWN_MS) { toast('조금 천천히 보내 주세요.'); return; }
     this.sentAt = Date.now();
@@ -67,7 +83,7 @@ const Chat = {
 };
 
 // 당첨자의 한마디. 발표한 동안 당첨자만 쓸 수 있고, 다시 쓰면 앞의 말을 덮어쓴다. 화면에는 당첨 캐릭터의 말풍선으로 나온다.
-// 진행 중인 게임 정보(game.speech)에만 있어서, 관리자가 다음으로 넘어가면 함께 지워진다. 당첨 기록에는 남기지 않는다.
+// 말풍선은 진행 중인 게임 정보(game.speech)에 있어서, 관리자가 다음으로 넘어가면 함께 지워진다. 같은 말이 채팅에는 계속 남는다.
 // 쓰는 중이라는 표시도 game.speech에 특별한 글자로 남긴다. 데이터베이스 규칙이 빈 글을 막으므로 지울 때는 빈칸을 쓴다.
 const Speech = {
   TYPING: '\u200b',
@@ -83,7 +99,7 @@ const Speech = {
     $('speechText').addEventListener('input', () => $('speechText').value.trim() ? this.startTyping() : this.stopTyping());
     $('speechForm').addEventListener('submit', async event => {
       event.preventDefault();
-      const input = $('speechText'), text = input.value.trim();
+      const input = $('speechText'), text = input.value.replaceAll(Chat.SPEECH, '').trim();
       if (!text) return;
       input.value = '';
       this.isTyping = false;
@@ -93,6 +109,12 @@ const Speech = {
       } catch (error) {
         if (!input.value) input.value = text;
         toast(isDenied(error) && !this.canSpeak() ? '다음 순서로 넘어가 남기지 못했습니다.' : explainError(error));
+        return;
+      }
+      try {
+        await store.sendChat(myName, Chat.SPEECH + text);
+      } catch (error) {
+        toast('채팅창에는 남기지 못했습니다. ' + explainError(error));
       }
     });
   },

@@ -5,8 +5,6 @@
 // 마지막 두 명이 남으면 멈추고, 공개하면 땅이 떨리다가 2등 쪽이 무너지고, 1등이 크게 나온다.
 GAMES.island = {
   title: '무너지는 땅',
-  // 풀밭(초록)과 무너지는 땅(빨강) 위에서도, 어두운 결과 화면에서도 잘 보이는 색
-  COLORS: ['#ffd23f', '#58b7f0', '#fff6dc', '#b98af0', '#ff9ad0'],
   MOVE_MS: 1500,
   START_MS: 2000,   // 자리를 잡고 땅이 흔들리기 시작하는 때
   CUT_MS: 4500,
@@ -90,8 +88,7 @@ GAMES.island = {
   },
 
   create({ participants, winner, seed }) {
-    const { MOVE_MS, START_MS, CUT_MS, FINAL_MS, COLORS } = this;
-    const colorOf = i => COLORS[i % COLORS.length];
+    const { MOVE_MS, START_MS, CUT_MS, FINAL_MS } = this;
     const BLINK_MS = 2000, FALL_START = 2150, FALL_END = 2850, SHUFFLE_END = 4300;
     const TREMBLE = 1600, DROP_END = 2300, CLOSE_UP = 3200;   // 공개한 뒤 떨림, 2등 추락, 1등 확대가 끝나는 때
     const count = participants.length;
@@ -202,7 +199,7 @@ GAMES.island = {
           ctx.save();
           ctx.translate(x, y);
           if (isMoving && dir < 0) ctx.scale(-1, 1); // 왼쪽으로 달릴 때는 뒤집는다
-          GameTools.person(ctx, 0, 0, size, colorOf(i), i + elapsed / 75, pose, Math.max(1, size * 0.018));
+          GameTools.person(ctx, 0, 0, size, GameTools.personColor(i), i + elapsed / 75, pose, Math.max(1, size * 0.018));
           ctx.restore();
         }
         for (const { i, f, size, x, y } of hero ? [] : spots) {
@@ -212,7 +209,7 @@ GAMES.island = {
         }
         ctx.globalAlpha = 1;
         const head = hero ? GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
-          { name: participants[winner].name, color: colorOf(winner), from: { x: hero.x, ground: hero.y, size: hero.size }, zoom, ms: joyMs }) : undefined;
+          { name: participants[winner].name, color: GameTools.personColor(winner), from: { x: hero.x, ground: hero.y, size: hero.size }, zoom, ms: joyMs }) : undefined;
         ctx.restore();
         return head;
       }

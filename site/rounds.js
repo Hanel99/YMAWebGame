@@ -1,5 +1,5 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game, speed }
+// show = { rounds: { id: { no, provider, prize, winner } }, currentId, game, speed, colors }
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
 // game.speech: 당첨자의 한마디. 발표한 동안만 있고, 다음으로 넘어가면 game과 함께 사라진다.
 //
@@ -105,12 +105,38 @@ const Rounds = {
     show.game = { id: gameId, roundId: show.currentId, phase: 'recruiting', recruitEndsAt: now + this.RECRUIT_MS };
   },
 
+  // ---------- 사람마다 정해 둔 색 ----------
+  // show.colors = { 사람ID: 번호 }. 접속한 사람에게 아무도 쓰지 않는 가장 작은 번호를 주고 계속 쓴다. 번호가 작을수록 서로 다른 색이 된다.
+  MAX_COLORS: 40,
+
+  colorFor(show, id) {
+    const people = show.game?.participants || [], known = show.colors?.[id] ?? people.find(p => p.id === id)?.color;
+    if (known !== undefined) return known;
+    const used = new Set([...Object.values(show.colors || {}), ...people.map(p => p.color)]);
+    let number = 0;
+    while (used.has(number)) number++;
+    return number;
+  },
+
+  // ids: 접속한 사람들. 번호가 많이 쌓이면 나간 사람 것부터 비운다.
+  giveColors(show, ids) {
+    if (ids.every(id => show.colors?.[id] !== undefined)) return '이미 모두 색이 있습니다.';
+    show.colors = show.colors || {};
+    if (Object.keys(show.colors).length >= this.MAX_COLORS) {
+      const stay = new Set([...ids, ...(show.game?.participants || []).map(p => p.id)]);
+      for (const id of Object.keys(show.colors)) if (!stay.has(id)) delete show.colors[id];
+    }
+    for (const id of ids) show.colors[id] = this.colorFor(show, id);
+  },
+
   // entries: { 사람ID: { name, at } }
   closeRecruit(show, gameId, entries, seed) {
     if (show.game?.id !== gameId || show.game.phase !== 'recruiting') return '이미 마감되었습니다.';
     show.game.participants = Object.entries(entries || {})
       .sort(([idA, a], [idB, b]) => a.at - b.at || (idA < idB ? -1 : 1))
       .map(([id, entry]) => ({ id, name: entry.name }));
+    this.giveColors(show, show.game.participants.map(p => p.id));
+    for (const person of show.game.participants) person.color = show.colors[person.id];
     show.game.seed = seed;
     show.game.phase = 'ready';
   },
@@ -122,7 +148,7 @@ const Rounds = {
     if (!this.canEditPeople(show)) return '지금은 참가자를 바꿀 수 없습니다.';
     const people = show.game.participants;
     if (people.some(p => p.id === id || nameKey(p.name) === nameKey(name))) return `${name}님은 이미 참가자입니다.`;
-    people.push({ id, name });
+    people.push({ id, name, color: this.colorFor(show, id) });
   },
 
   removePerson(show, id) {
