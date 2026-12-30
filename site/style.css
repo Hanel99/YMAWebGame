@@ -71,7 +71,8 @@ label { font-weight: 700; font-size: 14px; }
 .participants .joined { background: #d7ecdf; border-color: #1c7a43; color: #14532d; font-weight: 800; }
 .participants .waiting { border-style: dashed; color: var(--muted); }
 .participants .new { animation: join .45s ease-out; }
-@keyframes join { from { transform: scale(.4); } 60% { transform: scale(1.18); } }
+/* 1보다 커지면 목록이 넘쳐 스크롤바가 잠깐 나타난다 */
+@keyframes join { 40% { transform: scale(.82); } }
 
 /* 말풍선은 그림으로 나오고, 이 글은 화면을 읽어 주는 프로그램만 쓴다 */
 .stage-speech { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
