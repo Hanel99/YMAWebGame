@@ -97,6 +97,7 @@
             <tbody id="roundRows"></tbody>
           </table>
         </div>
+        <p id="orderHint" class="hint" hidden>번호를 잡고 위아래로 끌면 진행 순서가 바뀝니다.</p>
         <p id="noRounds" class="hint">라운드 번호와 경품을 추가하면 추첨을 시작할 수 있습니다.</p>
         </div>
         <div id="peopleView" hidden>
@@ -144,6 +145,25 @@
     <p id="entrySeconds" class="hint"></p>
     <h3 id="entryCount" class="entry-count"></h3>
     <ul id="entryPeople" class="participants entry-people"></ul>
+  </dialog>
+  <dialog id="editDialog" class="edit" aria-labelledby="editTitle">
+    <form id="editForm">
+      <h2 id="editTitle"></h2>
+      <label for="editProvider">제공자(선택)</label>
+      <input id="editProvider" maxlength="20" autocomplete="off">
+      <label for="editPrize">경품</label>
+      <input id="editPrize" maxlength="40" autocomplete="off" required>
+      <div id="editWinnerArea">
+        <label for="editWinner">당첨자</label>
+        <input id="editWinner" maxlength="10" autocomplete="off" aria-describedby="editWinnerHint" required>
+        <p id="editWinnerHint" class="hint"></p>
+      </div>
+      <p id="editError" class="error-text" role="alert"></p>
+      <div class="actions">
+        <button class="primary">저장</button>
+        <button id="editCancel" type="button">취소</button>
+      </div>
+    </form>
   </dialog>
   <p id="toast" class="toast" role="alert"></p>
 

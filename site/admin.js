@@ -17,17 +17,18 @@ function pickRandom(n) {
   return value % n;
 }
 
-async function save(change) {
+// tell: 저장하지 못한 이유를 보여 줄 방법
+async function save(change, tell = toast) {
   if (busy) return false;
   busy = true;
   renderControls();
   try {
     const reason = await store.mutate(change);
-    if (reason) toast(reason);
+    if (reason) tell(reason);
     return !reason;
   } catch (error) {
     if (isDenied(error)) logout('관리자 권한이 사라졌습니다. 다시 로그인해 주세요.');
-    else toast(explainError(error));
+    else tell(explainError(error));
     return false;
   } finally {
     busy = false;
@@ -130,6 +131,129 @@ function removeRound(round) {
   const warning = isPlaying ? ' 진행 중인 추첨도 중단됩니다.' : round.winner ? ` ${round.winner.name}님의 당첨 기록도 지워집니다.` : '';
   if (confirm(`${round.no}라운드(${round.prize})를 삭제할까요?${warning}`)) save(show => Rounds.remove(show, round.id));
 }
+
+// ---------- 라운드 수정 ----------
+const RoundEditor = {
+  id: null,
+
+  open(round) {
+    this.id = round.id;
+    const isOnStage = Rounds.isOnStage(view.show, round.id);
+    $('editTitle').textContent = `${round.no}라운드 수정`;
+    $('editProvider').value = round.provider || '';
+    $('editPrize').value = round.prize;
+    $('editWinnerArea').hidden = !round.winner;
+    $('editWinner').value = round.winner?.name || '';
+    $('editWinner').disabled = !round.winner || isOnStage;
+    $('editWinnerHint').textContent = isOnStage ? '발표 중입니다. 당첨자는 다음 라운드로 넘어간 뒤 바꿀 수 있습니다.'
+      : '이름만 바뀌고 다시 추첨하지 않습니다. 다시 추첨하려면 당첨 취소를 누르세요.';
+    $('editError').textContent = '';
+    $('editDialog').showModal();
+  },
+
+  async submit() {
+    const provider = $('editProvider').value.trim(), prize = $('editPrize').value.trim(), name = $('editWinner').value.trim();
+    const hasWinner = !$('editWinner').disabled;
+    const tell = text => { $('editError').textContent = text; };
+    tell('');
+    if (!prize) return tell('경품을 입력해 주세요.');
+    if (hasWinner && !name) return tell('당첨자를 입력해 주세요.');
+    const person = view.online.find(p => nameKey(p.name) === nameKey(name));
+    const winner = hasWinner ? { id: person?.id || newId('m'), name } : undefined;
+    const id = this.id;
+    if (busy) return tell('다른 내용을 저장하고 있습니다. 잠시 뒤 다시 눌러 주세요.');
+    if (await save(show => Rounds.edit(show, id, { provider, prize, winner }), tell)) $('editDialog').close();
+  },
+
+  start() {
+    $('editForm').addEventListener('submit', event => {
+      event.preventDefault();
+      this.submit();
+    });
+    $('editCancel').addEventListener('click', () => $('editDialog').close());
+  }
+};
+
+// ---------- 라운드 순서 바꾸기 ----------
+// 번호를 잡고 끈다. 끄는 줄은 그대로 두고 이웃한 줄을 반대쪽으로 옮긴다. (끄는 줄을 옮기면 터치가 끊긴다)
+const RoundDrag = {
+  EDGE: 60,          // 화면 위아래 끝에서 이만큼 안에 있으면 저절로 스크롤된다
+  row: null,         // 끄는 동안과 저장하는 동안에는 표를 다시 그리지 않는다
+  isSaving: false,
+
+  makeHandle(round) {
+    const button = make('button', 'handle', String(round.no));
+    button.type = 'button';
+    button.dataset.handle = round.id;
+    button.title = '위아래로 끌어 순서 바꾸기';
+    button.setAttribute('aria-label', `${round.no}라운드 순서 바꾸기. 위아래 화살표 키로도 옮길 수 있습니다`);
+    button.addEventListener('pointerdown', event => this.begin(event, button));
+    button.addEventListener('keydown', event => this.onKey(event, round.id));
+    return button;
+  },
+
+  begin(event, button) {
+    if (this.row || event.button !== 0 || !event.isPrimary) return;
+    this.row = button.closest('tr');
+    this.pointerId = event.pointerId;
+    this.y = event.clientY;
+    this.offset = 0;
+    this.grab = event.clientY - this.row.getBoundingClientRect().top;
+    this.next = this.row.nextElementSibling;
+    this.row.classList.add('dragging');
+    this.frame = requestAnimationFrame(() => this.step());
+  },
+
+  step() {
+    if (this.y < this.EDGE) window.scrollBy(0, -8);
+    else if (this.y > window.innerHeight - this.EDGE) window.scrollBy(0, 8);
+    this.place();
+    this.frame = requestAnimationFrame(() => this.step());
+  },
+
+  place() {
+    const row = this.row, middle = el => { const box = el.getBoundingClientRect(); return box.top + box.height / 2; };
+    const top = this.y - this.grab, bottom = top + row.offsetHeight;
+    let other;
+    while ((other = row.previousElementSibling) && top < middle(other)) row.after(other);
+    while ((other = row.nextElementSibling) && bottom > middle(other)) row.before(other);
+    this.offset += top - row.getBoundingClientRect().top;
+    row.style.transform = `translateY(${this.offset}px)`;
+  },
+
+  async end(isDropped) {
+    if (!this.row || this.isSaving) return;
+    if (isDropped) this.place();
+    cancelAnimationFrame(this.frame);
+    const row = this.row, next = row.nextElementSibling;
+    row.style.transform = '';
+    row.classList.remove('dragging');
+    if (isDropped && next !== this.next) {
+      this.isSaving = true;
+      await save(show => Rounds.move(show, row.dataset.id, next?.dataset.id || null));
+      this.isSaving = false;
+    }
+    this.row = null;
+    renderRounds();
+  },
+
+  onKey(event, id) {
+    const step = { ArrowUp: -1, ArrowDown: 1 }[event.key];
+    if (!step || this.row) return;
+    event.preventDefault();
+    const ids = Rounds.sorted(view.show).map(round => round.id), to = ids.indexOf(id) + step;
+    if (to < 0 || to >= ids.length) return;
+    save(show => Rounds.move(show, id, ids[step < 0 ? to : to + 1] || null));
+  },
+
+  start() {
+    const isMine = event => this.row && event.pointerId === this.pointerId;
+    window.addEventListener('pointermove', event => { if (isMine(event)) this.y = event.clientY; });
+    window.addEventListener('pointerup', event => { if (isMine(event)) { if (!this.isSaving) this.y = event.clientY; this.end(true); } });
+    window.addEventListener('pointercancel', event => { if (isMine(event)) this.end(false); });
+    window.addEventListener('keydown', event => { if (event.key === 'Escape') this.end(false); });
+  }
+};
 
 // 모집 시간이 끝나면 참가자를 확정한다. 관리자 페이지가 열려 있어야 동작하며, 닫혀 있었다면 다시 열 때 처리된다.
 async function closeRecruitIfDue() {
@@ -284,9 +408,12 @@ function renderControls() {
 }
 
 function renderRounds() {
+  if (RoundDrag.row) return;
   const { show } = view;
+  const focused = document.activeElement?.dataset.handle;
   const rounds = Rounds.sorted(show);
   $('noRounds').hidden = rounds.length > 0;
+  $('orderHint').hidden = rounds.length < 2;
   $('winnerCount').textContent = rounds.length ? winnerSummary(rounds) : '';
   $('roundRows').replaceChildren(...rounds.map(round => {
     const isCurrent = round.id === show.currentId;
@@ -297,10 +424,13 @@ function renderRounds() {
       button.disabled = Rounds.isRunning(show);
       actions.append(button);
     }
-    actions.append(makeButton('삭제', () => removeRound(round)));
-    return make('tr', isCurrent ? 'current' : '',
-      make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round), make('td', '', actions));
+    actions.append(makeButton('수정', () => RoundEditor.open(round)), makeButton('삭제', () => removeRound(round)));
+    const row = make('tr', isCurrent ? 'current' : '',
+      make('td', 'no', RoundDrag.makeHandle(round)), make('td', '', round.provider || '-'), make('td', '', round.prize), makeWinnerCell(round), make('td', '', actions));
+    row.dataset.id = round.id;
+    return row;
   }));
+  if (focused) $('roundRows').querySelector(`[data-handle="${focused}"]`)?.focus();
   if (document.activeElement !== $('newNo')) $('newNo').value = (rounds[rounds.length - 1]?.no || 0) + 1;
 }
 
@@ -410,6 +540,8 @@ boot(async () => {
   if (!sessionStorage.getItem(SESSION_KEY) || !await store.isAdmin() || await enter($('name').value)) $('gate').hidden = false;
 }, render);
 WinnerTabs.start();
+RoundEditor.start();
+RoundDrag.start();
 Stage.start();
 EntryPopup.start();
 Chat.start();

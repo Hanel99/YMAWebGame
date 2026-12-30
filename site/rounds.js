@@ -54,6 +54,34 @@ const Rounds = {
     if (!show.rounds[show.currentId]) show.currentId = id;
   },
 
+  // winner: { id, name }. 넘기지 않으면 당첨자는 그대로 둔다.
+  edit(show, id, { provider, prize, winner }) {
+    const round = show.rounds[id];
+    if (!round) return '이미 삭제된 라운드입니다.';
+    if (winner && !round.winner) return '당첨이 취소된 라운드입니다. 창을 닫고 다시 열어 주세요.';
+    if (winner && winner.name !== round.winner.name) {
+      if (this.isOnStage(show, id)) return '발표 중인 라운드의 당첨자는 다음 라운드로 넘어간 뒤 바꿀 수 있습니다.';
+      Object.assign(round.winner, winner);
+    }
+    Object.assign(round, { provider, prize });
+  },
+
+  // 당첨자를 발표한 장면이 아직 떠 있는지. 이때 당첨자를 바꾸면 장면과 기록이 서로 달라진다.
+  isOnStage: (show, id) => show.game?.phase === 'revealed' && show.game.roundId === id,
+
+  // id 라운드를 beforeId 라운드 앞으로(null이면 맨 뒤로) 옮긴다. 쓰던 번호들은 그대로 두고 새 순서대로 다시 나눠 준다.
+  move(show, id, beforeId) {
+    const before = this.sorted(show), numbers = before.map(round => round.no);
+    if (!show.rounds[id] || (beforeId && !show.rounds[beforeId])) return '그사이 라운드가 삭제되었습니다. 다시 옮겨 주세요.';
+    if (id === beforeId) return;
+    const wasNext = show.currentId === this.nextId(show);
+    const ids = before.map(round => round.id).filter(other => other !== id);
+    ids.splice(beforeId ? ids.indexOf(beforeId) : ids.length, 0, id);
+    ids.forEach((other, i) => { show.rounds[other].no = numbers[i]; });
+    // 아직 시작하지 않았으면 새 순서의 첫 라운드부터 진행한다. 진행하기로 따로 고른 라운드는 그대로 둔다.
+    if (!show.game && wasNext) show.currentId = this.nextId(show);
+  },
+
   remove(show, id) {
     if (!show.rounds[id]) return '이미 삭제된 라운드입니다.';
     delete show.rounds[id];
