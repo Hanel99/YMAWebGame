@@ -1,6 +1,7 @@
 // 채팅과 당첨자의 한마디 (관전, 관리자 공통)
 const Chat = {
-  // 당첨자의 한마디로 남긴 메시지는 글 앞에 이 보이지 않는 글자를 붙여 보통 채팅과 구별한다.
+  // 당첨자의 한마디로 남긴 메시지는 글 앞에 이 보이지 않는 글자를 붙여 보통 채팅과 구별한다: (글자)라운드 번호(글자)한마디
+  // 번호를 함께 적어 두므로, 나중에 라운드 순서를 바꾸거나 지워도 발표할 때의 번호로 남는다.
   SPEECH: '\u2063',
   COOLDOWN_MS: 700,
   key: null,
@@ -52,19 +53,25 @@ const Chat = {
     else if (isNew) $('chatJump').hidden = false;
   },
 
-  isSpeech(message) { return message.text.startsWith(this.SPEECH); },
+  speechOf: (no, text) => Chat.SPEECH + no + Chat.SPEECH + text,
+  // 당첨자의 한마디면 { no, text }, 보통 채팅이면 null. 번호 없이 남긴 예전 한마디는 no가 빈 글자다.
+  readSpeech(message) {
+    if (!message.text.startsWith(this.SPEECH)) return null;
+    const parts = message.text.split(this.SPEECH);
+    return { no: parts.length > 2 ? parts[1] : '', text: parts.at(-1) };
+  },
 
   // 당첨자의 한마디가 먼저다. 관리자가 당첨되어 남긴 말도 당첨자로 보인다.
   makeItem(message) {
-    const isSpeech = this.isSpeech(message), badge = isSpeech ? '당첨자' : message.admin && message.name !== '관리자' ? '관리자' : '';
-    return make('li', isSpeech ? 'from-winner' : message.admin ? 'from-admin' : '',
+    const speech = this.readSpeech(message), badge = speech ? (speech.no && `${speech.no}R `) + '당첨자' : message.admin && message.name !== '관리자' ? '관리자' : '';
+    return make('li', speech ? 'from-winner' : message.admin ? 'from-admin' : '',
       makeName('b', message.name, colorNumber(message.uid)), ...(badge ? [make('small', 'badge', badge)] : []),
-      make('span', '', message.text.replaceAll(this.SPEECH, '')), ...this.makeButtons(message));
+      make('span', '', speech ? speech.text : message.text), ...this.makeButtons(message));
   },
 
   // 말풍선의 한마디를 지울 때 채팅에 남은 같은 말도 찾아 지운다.
   findSpeech(uid, text) {
-    return view.chat.filter(message => message.uid === uid && message.text === this.SPEECH + text);
+    return view.chat.filter(message => message.uid === uid && this.readSpeech(message)?.text === text);
   },
 
   async send() {
@@ -102,6 +109,7 @@ const Speech = {
       event.preventDefault();
       const input = $('speechText'), text = input.value.replaceAll(Chat.SPEECH, '').trim();
       if (!text) return;
+      const { game, rounds } = view.show, no = rounds[game?.roundId]?.no ?? '';   // 보내는 동안 다음 라운드로 넘어가도 이 라운드의 번호를 쓴다
       input.value = '';
       this.isTyping = false;
       clearTimeout(this.idleTimer);
@@ -117,7 +125,7 @@ const Speech = {
         toast('채팅창에만 남겼습니다. 말풍선도 나오게 하려면 관리자가 Firebase에 최신 규칙을 게시해야 합니다.');
       }
       try {
-        await store.sendChat(myName, Chat.SPEECH + text);
+        await store.sendChat(myName, Chat.speechOf(no, text));
       } catch (error) {
         toast('채팅창에는 남기지 못했습니다. ' + explainError(error));
       }
