@@ -130,9 +130,9 @@ const GameTools = {
   // x: 가운데, ground: 발밑, size: 키, stride: 달리는 동작의 진행 정도
   // pose: 'ready'(출발 전), 'run', 'cheer'(우승), 'stop'
   // outline: 테두리 두께. 같은 모습을 조금 두껍게 먼저 그려 테두리로 남긴다
-  person(ctx, x, ground, size, color, stride, pose, outline = 0) {
-    if (outline > 0) this.figure(ctx, x, ground, size, this.INK, stride, pose, outline);
-    this.figure(ctx, x, ground, size, color, stride, pose, 0);
+  person(ctx, x, ground, size, color, stride, pose, outline = 0, frontArm) {
+    if (outline > 0) this.figure(ctx, x, ground, size, this.INK, stride, pose, outline, frontArm);
+    this.figure(ctx, x, ground, size, color, stride, pose, 0, frontArm);
     if (!this.isXmas) return;
     ctx.save();
     ctx.translate(x, ground);
@@ -140,7 +140,7 @@ const GameTools = {
     ctx.restore();
   },
 
-  figure(ctx, x, ground, size, color, stride, pose, extra) {
+  figure(ctx, x, ground, size, color, stride, pose, extra, frontArm) {
     const isRunning = pose === 'run';
     const swing = isRunning ? Math.sin(stride) : 0;
     const bounce = isRunning ? Math.abs(Math.cos(stride)) * size * 0.06 : 0;
@@ -153,7 +153,8 @@ const GameTools = {
       const leg = side * swing;
       if (isRunning) this.limb(ctx, x, hipY, size * 0.21, leg * 0.9 + 0.15, leg * 0.9 - 0.35 - Math.max(0, -leg) * 0.9);
       else this.limb(ctx, x, hipY, size * 0.21, side * 0.18, side * 0.18);
-      if (isRunning) this.limb(ctx, x + lean, neckY, size * 0.15, -leg * 0.9, -leg * 0.9 + 1.4);
+      if (side === 1 && frontArm) this.limb(ctx, x + lean, neckY, frontArm.length * size, frontArm.upper, frontArm.lower);
+      else if (isRunning) this.limb(ctx, x + lean, neckY, size * 0.15, -leg * 0.9, -leg * 0.9 + 1.4);
       else if (pose === 'cheer') this.limb(ctx, x, neckY + size * 0.05, size * 0.19, side * 1.75, side * 2.75);
       else this.limb(ctx, x, neckY, size * 0.15, side * 0.35, side * 0.2);
     }

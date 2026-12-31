@@ -21,8 +21,8 @@ const GamePicker = {
         if (elapsed >= spinMs) {
           const p = Math.min(1, (elapsed - spinMs) / 350);
           const text = `${titleOf(type)} 게임!`;
-          const size = Math.min(56, w * 0.95 / text.length) * (0.6 + 0.4 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62));
-          GameTools.text(ctx, text, w / 2, h / 2, size, '#ffd36b');
+          const size = Math.min(56, h * 0.42, w * 0.85 / GameTools.widthOf(ctx, text)) * (0.6 + 0.4 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62));
+          GameTools.tag(ctx, text, w / 2, h / 2, size, w, true);
           return;
         }
         // 마지막 0.4초는 멈춘 채로 두어 결과를 읽을 수 있게 한다.
@@ -30,22 +30,23 @@ const GamePicker = {
         const position = target * (1 - (1 - p) ** 4);
         if (passed !== null && passed !== Math.round(position)) Sfx.play('tick');
         passed = Math.round(position);
-        const cardW = Math.min(190, w * 0.46), cardH = 96, gap = 12;
+        const cardW = Math.min(190, w * 0.46), cardH = Math.min(96, h * 0.54), gap = 12;
         const first = Math.floor(position - w / cardW), last = Math.ceil(position + w / cardW);
         for (let i = first; i <= last; i++) {
           const id = candidates[((i % count) + count) % count];
           const x = w / 2 + (i - position) * (cardW + gap);
           const isCenter = Math.abs(i - position) < 0.5;
           GameTools.box(ctx, x - cardW / 2, h / 2 - cardH / 2, cardW, cardH, 12, isCenter ? '#fff' : '#a9cdc8');
-          GameTools.text(ctx, titleOf(id), x, h / 2, Math.min(28, cardW * 1.2 / titleOf(id).length), GameTools.INK);
+          GameTools.text(ctx, titleOf(id), x, h / 2, Math.min(28, cardH * 0.5, cardW * 1.2 / titleOf(id).length), GameTools.INK);
         }
         ctx.fillStyle = '#ffd36b';
         for (const side of [-1, 1]) {
           const tip = h / 2 + side * (cardH / 2 + 6);
           ctx.beginPath();
           ctx.moveTo(w / 2, tip);
-          ctx.lineTo(w / 2 - 12, tip + side * 18);
-          ctx.lineTo(w / 2 + 12, tip + side * 18);
+          const arrow = Math.min(18, h * 0.12);
+          ctx.lineTo(w / 2 - arrow * 0.67, tip + side * arrow);
+          ctx.lineTo(w / 2 + arrow * 0.67, tip + side * arrow);
           ctx.fill();
         }
       }

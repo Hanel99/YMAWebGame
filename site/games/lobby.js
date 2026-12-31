@@ -1,5 +1,6 @@
 // 대기실. 모집할 때부터 게임을 고르기 전까지, 참가하는 사람의 캐릭터가 게임 화면에 나타나 돌아다닌다. 취소하면 사라진다.
 const Lobby = {
+  ACTION_MS: { fart: 1550, wave: 1750, run: 1500, rps: 3100, bonk: 2350, handshake: 2550 },
   MAX_SIZE: 120,    // 가장 큰 키
   STAY_MS: 3600,    // 갈 곳을 새로 정하는 간격
   POP_MS: 450,      // 나타나는 시간
@@ -40,17 +41,18 @@ const Lobby = {
         const people = getPeople(), now = performance.now(), isFirst = drawnAt === null;
         const seconds = isFirst ? 0 : Math.min(100, now - drawnAt) / 1000, isResized = w !== drawnW || h !== drawnH;
         [drawnAt, drawnW, drawnH] = [now, w, h];
-        const area = Lobby.layout(people.length, w, h), ids = new Set(people.map(({ id }) => id));
+        const floorTop = h * 0.42, floorHeight = h - floorTop;
+        const area = Lobby.layout(people.length, w, floorHeight), ids = new Set(people.map(({ id }) => id));
 
         people.forEach((person, i) => {
-          const goal = Lobby.goalOf(person.id, i, people.length, area, w, h, store.now());
+          const goal = Lobby.goalOf(person.id, i, people.length, area, w, floorHeight, store.now());
+          goal.ground += floorTop;
           let walker = walkers.get(person.id);
           if (!isFirst && (!walker || walker.goneAt)) Sfx.play('join');
           if (!walker || walker.goneAt) walkers.set(person.id, walker = { ...goal, size: area.size, bornAt: isFirst ? -Infinity : now, steps: 0, side: 1 });
           Object.assign(walker, person, { cellW: area.cellW });
           walker.size += (area.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
           Lobby.walk(walker, goal, seconds, isResized);
-          if (walker.runUntil > now) walker.steps += seconds * 13;
         });
         for (const [id, walker] of walkers) {
           if (!ids.has(id) && !walker.goneAt) {
@@ -63,18 +65,29 @@ const Lobby = {
         for (const [id, action] of Object.entries(getActions() || {})) {
           if (!action || action.n <= (seen.get(id) || 0)) continue;
           seen.set(id, action.n);
-          if (action.at && Math.abs(store.now() - action.at) > 3000) continue;
-          effects.set(id, { ...action, id, at: now });
-          if (action.type === 'run' && walkers.has(id)) walkers.get(id).runUntil = now + 1450;
+          const age = Math.max(0, store.now() - action.at);
+          if (!(age < Lobby.ACTION_MS[action.type])) continue;
+          effects.set(id, { ...action, id, at: now - age });
         }
-        for (const [id, action] of effects) if (now - action.at > 1900) effects.delete(id);
+        for (const [id, action] of effects) if (now - action.at >= Lobby.ACTION_MS[action.type]) effects.delete(id);
 
-        if (!walkers.size) GameTools.text(ctx, '참가하면 여기에 캐릭터가 나타나요', w / 2, h / 2, Math.min(20, w / 19), '#a9cdc8');
+        if (!walkers.size) GameTools.text(ctx, '아직 로비에 아무도 없어요', w / 2, h * 0.76, Math.min(20, w / 19), '#a9cdc8');
         // 앞쪽(아래)에 있는 사람이 뒷사람을 가린다. 이름은 캐릭터에 가리지 않게 나중에 쓴다.
-        const all = [...walkers.values()].sort((a, b) => a.ground - b.ground);
+        const figures = new Map([...walkers].map(([id, walker]) => [id, { ...walker }]));
+        const playing = [], occupied = new Set();
+        for (const action of [...effects.values()].sort((a, b) => b.at - a.at || a.id.localeCompare(b.id))) {
+          const actor = figures.get(action.id), target = figures.get(action.target);
+          if (!actor || actor.goneAt || occupied.has(action.id)) continue;
+          if (action.target && (!target || target.goneAt || occupied.has(action.target))) continue;
+          occupied.add(action.id);
+          if (target) occupied.add(action.target);
+          Lobby.poseAction(action, actor, target, now - action.at, w, h);
+          playing.push({ action, actor, target });
+        }
+        const all = [...figures.values()].sort((a, b) => a.ground - b.ground);
         for (const walker of all) Lobby.drawWalker(ctx, walker, now);
-        for (const action of effects.values()) Lobby.drawAction(ctx, action, walkers, now);
         for (const walker of all) if (!walker.goneAt) Lobby.drawName(ctx, w, walker, now);
+        for (const {action, actor, target} of playing) Lobby.drawAction(ctx, action, actor, target, now - action.at, w, h);
       }
     };
   },
@@ -107,45 +120,133 @@ const Lobby = {
       ctx.fillStyle = '#12312e80';
       ctx.fill();
       ctx.save();
-      ctx.translate(x, ground);
-      ctx.scale(scale * (isWalking && !isNew ? side : 1), scale);
-      GameTools.person(ctx, 0, 0, size, color, steps, isNew ? 'cheer' : isWalking || walker.runUntil > now ? 'run' : 'ready', Math.max(1, size * 0.018));
+      ctx.translate(x, ground - (walker.lift || 0));
+      ctx.rotate(walker.tilt || 0);
+      ctx.scale(scale * (walker.facing ?? (isWalking && !isNew ? side : 1)), scale);
+      const pose = walker.pose || (isNew ? 'cheer' : isWalking ? 'run' : 'ready');
+      GameTools.person(ctx, 0, 0, size, color, steps, pose, Math.max(1, size * 0.018), walker.arm);
       ctx.restore();
       ctx.restore();
     }
     this.puff(ctx, x, ground - size * 0.5, size, color, now - (goneAt || bornAt));
   },
 
-  drawAction(ctx, action, walkers, now) {
-    const actor = walkers.get(action.id), target = walkers.get(action.target);
-    if (!actor || actor.goneAt) return;
-    const age = now - action.at, fade = Math.min(1, (1900 - age) / 350), size = Math.max(22, actor.size * 0.42);
-    const icons = { fart: '💨', wave: '👋', run: '🏃💨', bonk: '💫', handshake: '🤝' };
+  poseAction(action, actor, target, age, w, h) {
+    const clamp = value => Math.max(0, Math.min(1, value));
+    const ease = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
+    const mix = (from, to, p) => from + (to - from) * p;
+    const stride = age * 0.026;
+    actor.pose = 'ready';
+    actor.facing = actor.side;
+    if (action.type === 'wave') {
+      actor.facing = 1;
+      actor.arm = { length: 0.19, upper: 1.92, lower: 2.75 + Math.sin(age / 86) * 0.42 };
+      actor.tilt = Math.sin(age / 110) * 0.06;
+      return;
+    }
+    if (action.type === 'fart') {
+      const puff = Math.sin(Math.PI * clamp(age / 760));
+      actor.tilt = actor.facing * puff * 0.23;
+      actor.lift = -actor.size * 0.045 * puff;
+      return;
+    }
+    if (action.type === 'run') {
+      const p = age / this.ACTION_MS.run;
+      const range = Math.min(w * 0.28, actor.size * 1.75);
+      actor.x = Math.max(actor.size * 0.4, Math.min(w - actor.size * 0.4, actor.x + actor.side * range * Math.sin(p * Math.PI)));
+      actor.facing = p < 0.5 ? actor.side : -actor.side;
+      actor.lift = Math.abs(Math.sin(stride)) * actor.size * 0.1;
+      actor.steps = stride;
+      actor.pose = 'run';
+      return;
+    }
+    if (!target) return;
+
+    const isBonk = action.type === 'bonk', isHandshake = action.type === 'handshake';
+    const approach = 620, exit = this.ACTION_MS[action.type] - 430;
+    const together = ease(age / approach) * ease((this.ACTION_MS[action.type] - age) / (this.ACTION_MS[action.type] - exit));
+    const size = Math.min(actor.size, target.size);
+    const side = target.x >= actor.x ? 1 : -1;
+    const gap = size * (isHandshake ? 0.66 : isBonk ? 0.8 : 1.05);
+    const margin = gap / 2 + size * 0.4;
+    const center = Math.max(margin, Math.min(w - margin, (actor.x + target.x) / 2));
+    const ground = Math.max(h * 0.73, (actor.ground + target.ground) / 2);
+    const actorX = center - side * gap / 2, targetX = center + side * gap / 2;
+    actor.x = mix(actor.x, actorX, together);
+    target.x = mix(target.x, targetX, together);
+    actor.ground = mix(actor.ground, ground, together);
+    target.ground = mix(target.ground, ground, together);
+    actor.size = mix(actor.size, size, together);
+    target.size = mix(target.size, size, together);
+    actor.facing = side;
+    target.facing = -side;
+    target.pose = 'ready';
+    if (age < approach || age > exit) {
+      actor.pose = target.pose = 'run';
+      actor.steps = target.steps = stride;
+      return;
+    }
+
+    const beat = age - approach;
+    if (isHandshake) {
+      const shake = Math.sin(beat / 65) * 0.27;
+      actor.arm = target.arm = { length: 0.17, upper: 1.57 + shake, lower: 1.57 + shake };
+    } else if (action.type === 'rps') {
+      const pump = beat < 1060 ? Math.sin(beat / 60) * 0.58 : 0;
+      actor.arm = target.arm = { length: 0.19, upper: 1.48 + pump, lower: 1.85 + pump };
+      if (beat >= 1060) {
+        const winner = action.result === 'win' ? actor : action.result === 'lose' ? target : null;
+        if (winner) winner.lift = Math.max(0, Math.sin((beat - 1060) / 70)) * size * 0.11;
+      }
+    } else if (isBonk) {
+      const hit = 340, recoil = beat - hit;
+      if (recoil < 140) {
+        const swing = ease(beat / hit);
+        actor.arm = { length: 0.23, upper: 2.65 - swing * 1.08, lower: 2.9 - swing * 1.33 };
+      }
+      if (recoil >= 0) {
+        const wobble = 1 - ease(recoil / 860);
+        target.tilt = side * (Math.cos(recoil / 66) * 0.34 + 0.12) * wobble;
+        target.x = Math.max(size * 0.4, Math.min(w - size * 0.4, target.x + side * size * 0.35 * Math.sin(Math.PI * clamp(recoil / 1080))));
+      }
+      if (recoil > 140) {
+        const dash = Math.sin(Math.PI * clamp((recoil - 140) / (exit - approach - hit - 140)));
+        actor.x = Math.max(size * 0.4, Math.min(w - size * 0.4, actor.x - side * size * 2 * dash));
+        actor.facing = -side;
+        actor.pose = 'run';
+        actor.steps = stride;
+      }
+    }
+  },
+
+  drawAction(ctx, action, actor, target, age, w, h) {
+    const size = Math.max(12, Math.min(28, actor.size * 0.37));
+    const headY = actor.ground - (actor.lift || 0) - actor.size * 1.1;
+    const fade = Math.min(1, (this.ACTION_MS[action.type] - age) / 280);
+    const ink = (icon, x, y) => ctx.fillText(icon, Math.max(size / 2, Math.min(w - size / 2, x)), Math.max(size / 2, Math.min(h - size / 2, y)));
     ctx.save();
     ctx.globalAlpha = fade;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.font = `${size}px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif`;
-    if (action.type === 'rps' && target && !target.goneAt) {
-      const hand = { rock: '✊', paper: '✋', scissors: '✌️' };
-      const y = Math.min(actor.ground, target.ground) - Math.max(actor.size, target.size) * 0.95 - size * 0.5;
-      ctx.fillText(hand[action.hand] || '✊', actor.x, y);
-      ctx.fillText(hand[action.targetHand] || '✊', target.x, y);
-      const label = action.result === 'win' ? '승리!' : action.result === 'lose' ? '패배' : '비김';
-      ctx.font = `bold ${Math.max(15, size * 0.55)}px system-ui, sans-serif`;
-      ctx.fillStyle = action.result === 'win' ? '#ffd36b' : '#fff';
-      ctx.fillText(label, actor.x, y - size * 0.8);
-      const otherLabel = action.result === 'win' ? '패배' : action.result === 'lose' ? '승리!' : '비김';
-      ctx.fillStyle = action.result === 'lose' ? '#ffd36b' : '#fff';
-      ctx.fillText(otherLabel, target.x, y - size * 0.8);
-    } else if (action.type === 'bonk' && target && !target.goneAt) {
-      ctx.fillText('💫', target.x, target.ground - target.size * 1.15);
-      ctx.fillText('🏃💨', actor.x, actor.ground - actor.size * 1.05);
-    } else if (action.type === 'handshake' && target && !target.goneAt) {
-      const x = (actor.x + target.x) / 2, y = (actor.ground + target.ground) / 2 - Math.max(actor.size, target.size) * 0.85;
-      ctx.fillText(icons.handshake, x, y);
-    } else {
-      ctx.fillText(icons[action.type] || '✨', actor.x, actor.ground - actor.size * 1.05 - Math.sin(age / 110) * 5);
+    ctx.font = size + "px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif";
+    if (action.type === 'fart') {
+      ink('💨', actor.x - actor.facing * actor.size * (0.23 + age / 2400), actor.ground - actor.size * 0.42);
+    } else if (action.type === 'run') {
+      ink('💨', actor.x - actor.facing * actor.size * 0.42, actor.ground - actor.size * 0.10);
+    } else if (action.type === 'wave') {
+      ink('👋', actor.x, headY - size * 0.55);
+    } else if (action.type === 'bonk' && age >= 960 && age < 1330) {
+      ink('💫', target.x, target.ground - target.size * 0.9);
+    } else if (action.type === 'rps' && age >= 1680 && age < 2670) {
+      const hands = { rock: '✊', paper: '✋', scissors: '✌️' };
+      ink(hands[action.hand] || '✊', actor.x + actor.facing * actor.size * 0.33, actor.ground - actor.size * 0.76);
+      ink(hands[action.targetHand] || '✊', target.x + target.facing * target.size * 0.33, target.ground - target.size * 0.76);
+      const draw = action.result === 'draw';
+      const labelSize = Math.max(10, size * 0.65);
+      for (const [person, wins] of [[actor, action.result === 'win'], [target, action.result === 'lose']]) {
+        const y = Math.max(labelSize, person.ground - person.size * 1.14 - (person.lift || 0));
+        GameTools.text(ctx, draw ? '무승부' : wins ? '승리!' : '패배', person.x, y, labelSize, wins ? '#ffd36b' : '#fff');
+      }
     }
     ctx.restore();
   },

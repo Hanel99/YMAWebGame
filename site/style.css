@@ -318,7 +318,7 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .entry-people li { padding: 3px 9px; }
 .entry .actions button { flex: 1; min-height: 60px; }
 /* 답한 뒤에는 작아져서 아래쪽 구석으로 비켜난다. 게임 화면에 나타난 내 캐릭터가 보인다 */
-.entry.docked { margin: auto auto 12px; padding: 12px 14px; box-shadow: 0 6px 24px #1d2b3a55; }
+.entry.docked { position: fixed; z-index: 5; inset: auto 0 0; margin: 0 auto 12px; padding: 12px 14px; box-shadow: 0 6px 24px #1d2b3a55; }
 .entry.docked::backdrop { background: none; }
 .entry.docked :is(.round-title, h2, .entry-people, .entry-count) { display: none; }
 .entry.docked .entry-status { margin-bottom: 8px; padding: 6px; }

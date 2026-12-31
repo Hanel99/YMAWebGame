@@ -233,6 +233,8 @@ const gameGroups = () => [['기본 게임', false], ['크리스마스 게임', t
 const Stage = {
   key: '',
   scene: null,
+  overlayKey: '',
+  overlay: null,
   makePersonButton: null,   // 관리자 페이지에서 참가자 옆에 붙이는 버튼
 
   render() {
@@ -241,7 +243,6 @@ const Stage = {
     const round = show.rounds[game ? game.roundId : show.currentId];
     this.renderTitle(show, round);
     $('stageMessage').textContent = this.message(show, round, entries);
-    LobbyUI.render(game, online);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
     $('onlineList').replaceChildren(...online.map(p =>
       make('li', '', makeName('span', p.name, colorNumber(p.id)), (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
@@ -309,17 +310,11 @@ const Stage = {
   // 지금 보여 줄 장면을 고른다: 선물 상자, 대기실, 게임 선정 연출 또는 추첨 게임
   updateScene(game) {
     let key = '', create = null;
-    if (view && this.giftRound(view.show) && this.isGiftOpening(view.show)) {
-      key = `gift/${view.show.currentId}`;
-      create = () => Gift.create(() => this.giftRound(view.show));
-    } else if (game?.phase === 'recruiting' || (game?.phase === 'ready' && game.participants.length)) {
-      key = 'lobby';   // 대기부터 게임 선정까지 캐릭터 움직임을 이어 간다
-      create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions);
-    } else if (['drawing', 'revealed'].includes(game?.phase) && game?.type && GAMES[game.type] && game.participants.length) {
+    if (['drawing', 'revealed'].includes(game?.phase) && game?.type && GAMES[game.type] && game.participants.length) {
       // 당첨자가 정해지거나 참가자가 바뀌면 새로 만든다. seed가 같아 모습은 이어진다.
       key = [game.id, game.type, game.winnerCount, ...GameTools.winnersOf(game), '', ...game.participants.map(p => p.id)].join('/');
       create = () => GAMES[game.type].create(game);
-    } else if (!game || ['ready', 'picked'].includes(game.phase)) {
+    } else if (!game || ['recruiting', 'ready', 'picked'].includes(game.phase)) {
       key = 'lobby';
       create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions);
     }
@@ -328,6 +323,25 @@ const Stage = {
     GameTools.setPeople(game?.participants || []);
     this.scene = create?.() || null;
     $('canvas').hidden = !this.scene;
+  },
+
+  drawLobbyOverlay(ctx, width, height, game) {
+    const round = this.giftRound(view.show), giftMs = this.giftMs(round);
+    const showGift = round && giftMs < Gift.END_MS + 1800;
+    const showPicker = game?.phase === 'picked' && !this.isPickFinished(game);
+    const key = showGift ? `gift/${view.show.currentId}` : showPicker ? `pick/${game.id}/${game.pickedAt}` : '';
+    if (key !== this.overlayKey) {
+      this.overlayKey = key;
+      this.overlay = showGift ? Gift.create(() => this.giftRound(view.show)) : showPicker ? GamePicker.create(game) : null;
+    }
+    if (!this.overlay) return;
+    const overlayHeight = height * 0.58;
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(0, 0, width, overlayHeight);
+    ctx.clip();
+    this.overlay.draw(ctx, width, overlayHeight, showGift ? giftMs : Math.max(0, store.now() - game.pickedAt));
+    ctx.restore();
   },
 
   message(show, round, entries) {
@@ -363,7 +377,8 @@ const Stage = {
   isRevealing(game, rounds) { return this.revealLeft(game, rounds) > 0; },
 
   draw() {
-    const game = view?.show.game;
+    if (!view || !myName) return;
+    const game = view.show.game;
     this.updateScene(game);
     if (!this.scene) return;
     const canvas = $('canvas');
@@ -375,11 +390,7 @@ const Stage = {
       canvas.height = Math.round(height * ratio);
     }
     let elapsed = 0;
-    if (this.key.startsWith('gift/')) {
-      elapsed = this.giftMs(this.giftRound(view.show));
-    } else if (this.key.startsWith('pick/')) {
-      elapsed = store.now() - game.pickedAt;
-    } else if (game?.phase === 'drawing' || game?.phase === 'revealed') {
+    if (game?.phase === 'drawing' || game?.phase === 'revealed') {
       const duration = gameDuration(game);
       elapsed = game.phase === 'revealed' ? duration : Math.min(duration, Rounds.elapsed(game, store.now()));
     }
@@ -388,7 +399,10 @@ const Stage = {
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
     const isRevealed = game?.phase === 'revealed' || this.isAutoRevealed(game);
-    const head = GameTools.drawScene(this.scene, game?.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    const isLobby = this.key === 'lobby';
+    const head = GameTools.drawScene(this.scene, isLobby ? undefined : game?.type, view.show.isXmas, ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    if (isLobby) this.drawLobbyOverlay(ctx, width, height, game);
+    else { this.overlayKey = ''; this.overlay = null; }
     const heads = [head ?? []].flat();
     GameTools.bubbles(ctx, width, height, Speech.bubbles().filter(({ index }) => heads[index]).map(({ index, text, ms }) => ({ head: heads[index], text, ms })));
     if (Speech.winners().length) Reactions.draw(ctx, width, height, heads);   // 이모지가 말풍선에 가리지 않게 나중에 그린다
@@ -396,19 +410,15 @@ const Stage = {
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
   loop() {
-    const game = view?.show.game, round = view && Stage.giftRound(view.show);
-    if (round && myName) {
+    requestAnimationFrame(Stage.loop);
+    if (view && myName) {
+      const game = view.show.game, round = Stage.giftRound(view.show);
+      if (game?.phase === 'recruiting') Sfx.cue('recruit', store.now() - game.recruitEndsAt + Rounds.RECRUIT_MS);
       Stage.draw();
-      Stage.renderTitle(view.show, round);
+      if (round) Stage.renderTitle(view.show, round);
       const text = Stage.message(view.show, round, view.entries);
       if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
-    } else if (['recruiting', 'ready', 'picked', 'drawing', 'revealed'].includes(game?.phase)) {
-      if (game.phase === 'recruiting') Sfx.cue('recruit', store.now() - game.recruitEndsAt + Rounds.RECRUIT_MS);
-      Stage.draw();
-      const text = Stage.message(view.show, null, view.entries);
-      if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
     }
-    requestAnimationFrame(Stage.loop);
   },
 
   start() {
@@ -448,10 +458,13 @@ const EntryPopup = {
     $('entryCount').textContent = JoinList.title(people);
     JoinList.render($('entryPeople'), game, people);
     $('entryPopup').classList.toggle('in', isIn);
-    $('entryPopup').classList.toggle('docked', isIn || this.answeredId === game.id);
+    const isDocked = isIn || this.answeredId === game.id;
+    popup.classList.toggle('docked', isDocked);
     $('entryYes').setAttribute('aria-pressed', isIn);
     $('entryNo').setAttribute('aria-pressed', !isIn);
+    if (popup.open && popup.matches(':modal') === isDocked) popup.close();
     if (!popup.open) {
+      if (isDocked) { popup.show(); return; }
       popup.showModal();
       // 채팅을 치던 중에 떠도 엔터나 스페이스로 잘못 고르지 않게, 버튼이 아닌 제목에 초점을 둔다.
       $('entryTitle').focus();

@@ -19,6 +19,7 @@ function render() {
   if (!myName) return;
   $('myName').textContent = myName;
   Stage.render();
+  LobbyUI.render(view.show.game, view.online);
   WinnerTabs.renderPeople();
   const rounds = Rounds.sorted(view.show);
   $('winnerCount').textContent = winnerSummary(rounds);
