@@ -185,6 +185,34 @@ const JoinList = {
 };
 
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
+const LobbyUI = {
+  start() {
+    $('lobbyControls').querySelectorAll('[data-lobby-action]').forEach(button => button.addEventListener('click', async () => {
+      const type = button.dataset.lobbyAction, target = button.hasAttribute('data-targeted') ? $('lobbyTarget').value : '';
+      if (button.hasAttribute('data-targeted') && (!target || target === store.me)) return toast('함께할 사람을 골라 주세요.');
+      const details = {};
+      if (type === 'rps') {
+        const hands = ['rock', 'paper', 'scissors'];
+        details.hand = hands[Math.floor(Math.random() * hands.length)];
+        details.targetHand = hands[Math.floor(Math.random() * hands.length)];
+        details.result = details.hand === details.targetHand ? 'draw'
+          : (details.hand === 'rock' && details.targetHand === 'scissors' || details.hand === 'paper' && details.targetHand === 'rock' || details.hand === 'scissors' && details.targetHand === 'paper') ? 'win' : 'lose';
+      }
+      try { await store.sendLobbyAction(type, target, details); }
+      catch (error) { toast(explainError(error)); }
+    }));
+  },
+  render(game, online) {
+    const active = !game || ['recruiting', 'ready', 'picked'].includes(game.phase);
+    $('lobbyControls').hidden = !active;
+    if (!active) return;
+    const options = online.filter(person => person.id !== store.me), select = $('lobbyTarget'), selected = select.value;
+    select.replaceChildren(new Option('사람 선택', ''), ...options.map(person => new Option(person.name, person.id)));
+    select.value = options.some(person => person.id === selected) ? selected : options[0]?.id || '';
+    $('lobbyControls').querySelectorAll('[data-targeted]').forEach(button => { button.disabled = !options.length; });
+  }
+};
+
 function gameDuration(game) {
   const type = GAMES[game.type];
   return typeof type.durationMs === 'function' ? type.durationMs(game.participants.length, game.seed, GameTools.goalOf(game)) : type.durationMs;
@@ -213,6 +241,7 @@ const Stage = {
     const round = show.rounds[game ? game.roundId : show.currentId];
     this.renderTitle(show, round);
     $('stageMessage').textContent = this.message(show, round, entries);
+    LobbyUI.render(game, online);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
     $('onlineList').replaceChildren(...online.map(p =>
       make('li', '', makeName('span', p.name, colorNumber(p.id)), (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
@@ -265,27 +294,34 @@ const Stage = {
   // 대기실에 세울 사람들. 모집 중에는 참가를 누른 사람, 확정된 뒤에는 참가자가 나온다.
   lobbyPeople() {
     const { game } = view.show;
-    const people = game?.phase === 'recruiting' ? JoinList.people(game).filter(p => p.isIn).map(p => ({ ...p, number: colorNumber(p.id) }))
-      : (game?.participants || []).map((p, i) => ({ id: p.id, name: p.name, number: p.color ?? i }));
-    return people.map(p => ({ ...p, isMe: p.id === store.me }));
+    let people;
+    if (!game) people = view.online.map(person => ({ ...person, isIn: true, number: colorNumber(person.id) }));
+    else if (game.phase === 'recruiting') people = JoinList.people(game).map(person => ({ ...person, number: colorNumber(person.id) }));
+    else {
+      const selected = new Map((game.participants || []).map((person, i) => [person.id, { ...person, isIn: true, number: person.color ?? i }]));
+      const all = new Map(view.online.map(person => [person.id, { ...person, isIn: false, number: colorNumber(person.id) }]));
+      for (const [id, person] of selected) all.set(id, person);
+      people = [...all.values()];
+    }
+    return people.map(person => ({ ...person, isMe: person.id === store.me }));
   },
 
   // 지금 보여 줄 장면을 고른다: 선물 상자, 대기실, 게임 선정 연출 또는 추첨 게임
   updateScene(game) {
     let key = '', create = null;
-    if (view && this.giftRound(view.show)) {
+    if (view && this.giftRound(view.show) && this.isGiftOpening(view.show)) {
       key = `gift/${view.show.currentId}`;
       create = () => Gift.create(() => this.giftRound(view.show));
     } else if (game?.phase === 'recruiting' || (game?.phase === 'ready' && game.participants.length)) {
-      key = `lobby/${game.id}`;   // 모집이 끝나도 돌아다니던 그대로 이어진다
-      create = () => Lobby.create(() => this.lobbyPeople());
-    } else if (game?.phase === 'picked' && !this.isPickFinished(game)) {
-      key = `pick/${game.pickedAt}`;
-      create = () => GamePicker.create(game);
-    } else if (game?.type && GAMES[game.type] && game.participants.length) {
+      key = 'lobby';   // 대기부터 게임 선정까지 캐릭터 움직임을 이어 간다
+      create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions);
+    } else if (['drawing', 'revealed'].includes(game?.phase) && game?.type && GAMES[game.type] && game.participants.length) {
       // 당첨자가 정해지거나 참가자가 바뀌면 새로 만든다. seed가 같아 모습은 이어진다.
       key = [game.id, game.type, game.winnerCount, ...GameTools.winnersOf(game), '', ...game.participants.map(p => p.id)].join('/');
       create = () => GAMES[game.type].create(game);
+    } else if (!game || ['ready', 'picked'].includes(game.phase)) {
+      key = 'lobby';
+      create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions);
     }
     if (key === this.key) return;
     this.key = key;

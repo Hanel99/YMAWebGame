@@ -65,6 +65,7 @@ const Rounds = {
   // 그 라운드를 진행하거나 발표하던 중이면, 장면과 기록이 달라지지 않게 장면을 닫는다.
   edit(show, id, { provider, prize, count, winners }, now) {
     const round = show.rounds[id];
+    if (round && (round.provider !== provider || round.prize !== prize)) delete round.openedAt;
     if (!round) return '이미 삭제된 라운드입니다.';
     if (winners) {
       if (!winners.length) return '당첨자를 비우려면 당첨 취소를 눌러 주세요.';
@@ -88,7 +89,11 @@ const Rounds = {
     const wasNext = show.currentId === this.nextId(show);
     const ids = before.map(round => round.id).filter(other => other !== id);
     ids.splice(beforeId ? ids.indexOf(beforeId) : ids.length, 0, id);
-    ids.forEach((other, i) => { show.rounds[other].no = numbers[i]; });
+    ids.forEach((other, i) => {
+      const round = show.rounds[other], no = numbers[i];
+      if (round.no !== no) delete round.openedAt;
+      round.no = no;
+    });
     // 아직 시작하지 않았으면 새 순서의 첫 라운드부터 진행한다. 진행하기로 따로 고른 라운드는 그대로 둔다.
     if (!show.game && wasNext) show.currentId = this.nextId(show);
   },
@@ -105,6 +110,7 @@ const Rounds = {
     if (!show.rounds[id]) return '삭제된 라운드입니다.';
     if (show.rounds[id].winner) return '이미 당첨자가 있는 라운드입니다.';
     show.currentId = id;
+    delete show.rounds[id].openedAt;
     show.game = null;
   },
 
@@ -271,6 +277,7 @@ const Rounds = {
   cancelWinner(show, id) {
     if (!show.rounds[id]?.winner) return '취소할 당첨자가 없습니다.';
     delete show.rounds[id].winner;
+    delete show.rounds[id].openedAt;
     if (this.isRunning(show)) return;
     show.game = null;
     show.currentId = id;

@@ -57,7 +57,7 @@ async function createFirebaseStore(config) {
   const user = (await authMod.signInAnonymously(auth)).user;
   const at = path => db.ref(database, path);
   const adminRef = at('admins/' + user.uid);
-  let show, entries, online, chat = {}, connected = false, offset = 0;
+  let show, entries, online, lobbyActions = {}, chat = {}, connected = false, offset = 0, lobbyActionN = 0;
   let profile = null, myConnection = null, reportError = () => {}, stopWatching = () => {}, stopArchives = () => {};
 
   async function publishProfile() {
@@ -77,11 +77,12 @@ async function createFirebaseStore(config) {
     start(onChange, onError) {
       reportError = onError;
       const emit = () => {
-        if (show && entries && online) onChange({ show, entries, online, chat: chatMessages(chat), connected });
+        if (show && entries && online) onChange({ show, entries, online, lobbyActions, chat: chatMessages(chat), connected });
       };
       db.onValue(at('.info/serverTimeOffset'), snap => { offset = snap.val() || 0; });
       db.onValue(at(ROOM_PATH + '/show'), snap => { show = normalizeShow(snap.val()); emit(); }, onError);
       db.onValue(at(ROOM_PATH + '/entries'), snap => { entries = snap.val() || {}; emit(); }, onError);
+      db.onValue(at(ROOM_PATH + '/lobbyActions'), snap => { lobbyActions = snap.val() || {}; emit(); }, onError);
       db.onValue(at(ROOM_PATH + '/chat'), snap => { chat = snap.val() || {}; emit(); }, onError);
       db.onValue(at(ROOM_PATH + '/online'), snap => {
         online = Object.entries(snap.val() || {}).map(([id, connections]) => {
@@ -180,6 +181,11 @@ async function createFirebaseStore(config) {
       if (!connected) throw new Error('OFFLINE');
       await db.set(at(`${ROOM_PATH}/reactions/${user.uid}`), { e, n: Date.now(), at: db.serverTimestamp() });
     },
+    async sendLobbyAction(type, target, details = {}) {
+      if (!connected) throw new Error('OFFLINE');
+      lobbyActionN = Math.max(Date.now(), lobbyActionN + 1);
+      await db.set(at(`${ROOM_PATH}/lobbyActions/${user.uid}`), { type, target: target || '', ...details, n: lobbyActionN, at: db.serverTimestamp() });
+    },
     watchReactions(onChange) { db.onValue(at(ROOM_PATH + '/reactions'), snap => onChange(snap.val() || {}), error => console.warn(error)); },
     clearReactions: () => db.remove(at(ROOM_PATH + '/reactions'))
   };
@@ -189,7 +195,7 @@ const isDenied = error => /permission.?denied/i.test(`${error?.code || ''} ${err
 
 // 연습 모드: 같은 브라우저의 탭끼리만 공유한다. 탭 하나가 한 사람이고 관리자 비밀번호는 검사하지 않는다.
 function createPracticeStore() {
-  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives', chat: 'draw-chat', reactions: 'draw-reactions' };
+  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives', chat: 'draw-chat', reactions: 'draw-reactions', lobby: 'draw-lobby-actions' };
   const EXPIRE_MS = 90000;
   let me = sessionStorage.getItem('draw-me');
   if (!me) {
@@ -205,6 +211,7 @@ function createPracticeStore() {
       show: normalizeShow(read(KEY.show)),
       entries: read(KEY.entries),
       online: Object.entries(read(KEY.online)).map(([id, p]) => ({ id, name: p.name, admin: p.admin })),
+      lobbyActions: read(KEY.lobby),
       chat: chatMessages(read(KEY.chat)),
       connected: true
     });
@@ -224,7 +231,7 @@ function createPracticeStore() {
     now: () => Date.now(),
     start(callback) {
       onChange = callback;
-      window.addEventListener('storage', event => { if (event.key !== KEY.reactions) emit(); });
+      window.addEventListener('storage', () => emit());
       window.addEventListener('pagehide', () => markOnline(false));
       window.addEventListener('pageshow', () => markOnline(true));
       setInterval(() => markOnline(true), 20000);
@@ -291,6 +298,12 @@ function createPracticeStore() {
     async sendReaction(e) {
       localStorage.setItem(KEY.reactions, JSON.stringify({ ...read(KEY.reactions), [me]: { e, n: Date.now(), at: Date.now() } }));
       onReactions(read(KEY.reactions));
+    },
+    async sendLobbyAction(type, target, details = {}) {
+      const all = read(KEY.lobby);
+      const previous = all[me]?.n || 0;
+      all[me] = { type, target: target || '', ...details, n: Math.max(Date.now(), previous + 1), at: Date.now() };
+      write(KEY.lobby, all);
     },
     watchReactions(callback) {
       onReactions = callback;

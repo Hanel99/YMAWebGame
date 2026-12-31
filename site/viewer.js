@@ -78,6 +78,7 @@ boot(async () => {
   if (!savedName() || await enter(savedName())) showGate(true);
 }, render);
 WinnerTabs.start();
+LobbyUI.start();
 Stage.start();
 EntryPopup.start();
 Chat.start();

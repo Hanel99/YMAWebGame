@@ -30,8 +30,9 @@ const Lobby = {
   },
 
   // getPeople: 지금 참가하는 사람들 [{ id, name, number: 색 번호, isMe }]. 드나들 수 있어서 그릴 때마다 새로 묻는다.
-  create(getPeople) {
+  create(getPeople, getActions = () => ({})) {
     const walkers = new Map();
+    const effects = new Map(), seen = new Map();
     let drawnAt = null, drawnW = 0, drawnH = 0;
 
     return {
@@ -49,6 +50,7 @@ const Lobby = {
           Object.assign(walker, person, { cellW: area.cellW });
           walker.size += (area.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
           Lobby.walk(walker, goal, seconds, isResized);
+          if (walker.runUntil > now) walker.steps += seconds * 13;
         });
         for (const [id, walker] of walkers) {
           if (!ids.has(id) && !walker.goneAt) {
@@ -58,10 +60,20 @@ const Lobby = {
           if (walker.goneAt && now - walker.goneAt > Lobby.PUFF_MS) walkers.delete(id);
         }
 
+        for (const [id, action] of Object.entries(getActions() || {})) {
+          if (!action || action.n <= (seen.get(id) || 0)) continue;
+          seen.set(id, action.n);
+          if (action.at && Math.abs(store.now() - action.at) > 3000) continue;
+          effects.set(id, { ...action, id, at: now });
+          if (action.type === 'run' && walkers.has(id)) walkers.get(id).runUntil = now + 1450;
+        }
+        for (const [id, action] of effects) if (now - action.at > 1900) effects.delete(id);
+
         if (!walkers.size) GameTools.text(ctx, '참가하면 여기에 캐릭터가 나타나요', w / 2, h / 2, Math.min(20, w / 19), '#a9cdc8');
         // 앞쪽(아래)에 있는 사람이 뒷사람을 가린다. 이름은 캐릭터에 가리지 않게 나중에 쓴다.
         const all = [...walkers.values()].sort((a, b) => a.ground - b.ground);
         for (const walker of all) Lobby.drawWalker(ctx, walker, now);
+        for (const action of effects.values()) Lobby.drawAction(ctx, action, walkers, now);
         for (const walker of all) if (!walker.goneAt) Lobby.drawName(ctx, w, walker, now);
       }
     };
@@ -88,6 +100,8 @@ const Lobby = {
     const { x, ground, size, number, steps, side, isWalking, bornAt, goneAt } = walker;
     const scale = this.scaleOf(walker, now), color = `hsl(${GameTools.hueOf(number)} 80% 62%)`, isNew = now - bornAt < 1100;
     if (scale > 0) {
+      ctx.save();
+      if (walker.isIn === false) ctx.globalAlpha = 0.35;
       ctx.beginPath();
       ctx.ellipse(x, ground, size * 0.27 * scale, size * 0.055 * scale, 0, 0, Math.PI * 2);
       ctx.fillStyle = '#12312e80';
@@ -95,10 +109,45 @@ const Lobby = {
       ctx.save();
       ctx.translate(x, ground);
       ctx.scale(scale * (isWalking && !isNew ? side : 1), scale);
-      GameTools.person(ctx, 0, 0, size, color, steps, isNew ? 'cheer' : isWalking ? 'run' : 'ready', Math.max(1, size * 0.018));
+      GameTools.person(ctx, 0, 0, size, color, steps, isNew ? 'cheer' : isWalking || walker.runUntil > now ? 'run' : 'ready', Math.max(1, size * 0.018));
+      ctx.restore();
       ctx.restore();
     }
     this.puff(ctx, x, ground - size * 0.5, size, color, now - (goneAt || bornAt));
+  },
+
+  drawAction(ctx, action, walkers, now) {
+    const actor = walkers.get(action.id), target = walkers.get(action.target);
+    if (!actor || actor.goneAt) return;
+    const age = now - action.at, fade = Math.min(1, (1900 - age) / 350), size = Math.max(22, actor.size * 0.42);
+    const icons = { fart: '💨', wave: '👋', run: '🏃💨', bonk: '💫', handshake: '🤝' };
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.font = `${size}px 'Segoe UI Emoji', 'Apple Color Emoji', 'Noto Color Emoji', sans-serif`;
+    if (action.type === 'rps' && target && !target.goneAt) {
+      const hand = { rock: '✊', paper: '✋', scissors: '✌️' };
+      const y = Math.min(actor.ground, target.ground) - Math.max(actor.size, target.size) * 0.95 - size * 0.5;
+      ctx.fillText(hand[action.hand] || '✊', actor.x, y);
+      ctx.fillText(hand[action.targetHand] || '✊', target.x, y);
+      const label = action.result === 'win' ? '승리!' : action.result === 'lose' ? '패배' : '비김';
+      ctx.font = `bold ${Math.max(15, size * 0.55)}px system-ui, sans-serif`;
+      ctx.fillStyle = action.result === 'win' ? '#ffd36b' : '#fff';
+      ctx.fillText(label, actor.x, y - size * 0.8);
+      const otherLabel = action.result === 'win' ? '패배' : action.result === 'lose' ? '승리!' : '비김';
+      ctx.fillStyle = action.result === 'lose' ? '#ffd36b' : '#fff';
+      ctx.fillText(otherLabel, target.x, y - size * 0.8);
+    } else if (action.type === 'bonk' && target && !target.goneAt) {
+      ctx.fillText('💫', target.x, target.ground - target.size * 1.15);
+      ctx.fillText('🏃💨', actor.x, actor.ground - actor.size * 1.05);
+    } else if (action.type === 'handshake' && target && !target.goneAt) {
+      const x = (actor.x + target.x) / 2, y = (actor.ground + target.ground) / 2 - Math.max(actor.size, target.size) * 0.85;
+      ctx.fillText(icons.handshake, x, y);
+    } else {
+      ctx.fillText(icons[action.type] || '✨', actor.x, actor.ground - actor.size * 1.05 - Math.sin(age / 110) * 5);
+    }
+    ctx.restore();
   },
 
   // 뿅 나타나거나 사라질 때 둥글게 튀는 조각
@@ -117,7 +166,7 @@ const Lobby = {
     const { x, ground, size, name, isMe, cellW } = walker;
     // 닉네임은 되도록 다 보여 주고, 너무 작아질 때만 줄인다.
     const max = Math.max(10, Math.min(18, size * 0.24)), full = (cellW - 4) / GameTools.widthOf(ctx, name), isFull = full >= Math.min(11, max);
-    ctx.globalAlpha = Math.min(1, this.scaleOf(walker, now));
+    ctx.globalAlpha = Math.min(1, this.scaleOf(walker, now)) * (walker.isIn === false ? 0.35 : 1);
     GameTools.tag(ctx, name, x, ground + max * 0.85, isFull ? Math.min(max, full) : Math.min(max, Math.max(8, (cellW - 4) / 5.6)), w, isFull);
     if (isMe) this.drawMark(ctx, x, ground - size * (1.1 + GameTools.hatRoom * 1.4), Math.max(5, size * 0.08));
     ctx.globalAlpha = 1;

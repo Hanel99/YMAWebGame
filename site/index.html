@@ -34,6 +34,19 @@
       </section>
     </div>
     <div class="viewer-side">
+      <section id="lobbyControls" class="lobby-controls" hidden aria-label="로비에서 놀기">
+        <h2>로비에서 놀기</h2>
+        <label for="lobbyTarget">함께할 사람</label>
+        <select id="lobbyTarget" aria-label="함께할 사람"></select>
+        <div class="lobby-actions">
+          <button type="button" data-lobby-action="fart">방구뀌기 💨</button>
+          <button type="button" data-lobby-action="wave">인사하기 👋</button>
+          <button type="button" data-lobby-action="run">뛰기 🏃</button>
+          <button type="button" data-lobby-action="rps" data-targeted>가위바위보 ✊</button>
+          <button type="button" data-lobby-action="bonk" data-targeted>장난치고 도망 💫</button>
+          <button type="button" data-lobby-action="handshake" data-targeted>악수하기 🤝</button>
+        </div>
+      </section>
       <section id="participantArea" hidden>
         <h2 id="participantCount"></h2>
         <ol id="participants" class="participants"></ol>

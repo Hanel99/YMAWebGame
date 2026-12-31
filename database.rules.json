@@ -46,6 +46,20 @@
             }
           }
         },
+        "lobbyActions": {
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && (!root.child('rooms/MAIN/show/game/phase').exists() || root.child('rooms/MAIN/show/game/phase').val() === 'recruiting' || root.child('rooms/MAIN/show/game/phase').val() === 'ready' || root.child('rooms/MAIN/show/game/phase').val() === 'picked')",
+            ".validate": "newData.hasChildren(['type', 'target', 'n', 'at'])",
+            "type": { ".validate": "newData.val() === 'fart' || newData.val() === 'wave' || newData.val() === 'run' || newData.val() === 'rps' || newData.val() === 'bonk' || newData.val() === 'handshake'" },
+            "target": { ".validate": "newData.isString() && newData.val().length <= 128" },
+            "n": { ".validate": "newData.isNumber()" },
+            "at": { ".validate": "newData.val() === now" },
+            "hand": { ".validate": "newData.val() === 'rock' || newData.val() === 'paper' || newData.val() === 'scissors'" },
+            "targetHand": { ".validate": "newData.val() === 'rock' || newData.val() === 'paper' || newData.val() === 'scissors'" },
+            "result": { ".validate": "newData.val() === 'win' || newData.val() === 'lose' || newData.val() === 'draw'" },
+            "$other": { ".validate": false }
+          }
+        },
         "chat": {
           ".write": "(auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val())",
           "next": {
