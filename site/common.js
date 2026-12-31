@@ -92,6 +92,8 @@ const roundLabel = round => `${round.no}라운드` + (round.provider ? `, ${roun
 
 // 여럿을 뽑는 라운드는 경품 옆에 몇 명인지 적는다.
 const prizeLabel = round => round.prize + (Rounds.countOf(round) > 1 ? ` (${Rounds.countOf(round)}명)` : '');
+// 공개하기 전의 경품. 글자마다 ?로 바꾸고 띄어쓰기는 그대로 둔다. 예: 홍길동의 ? ?? ?, 제공자가 없으면 누군가의 ? ?? ?
+const hiddenPrize = round => `${round.provider || '누군가'}의 ` + round.prize.replace(/\S/gu, '?');
 const winnerNames = round => Rounds.winnersOf(round).map(({ name }) => name).join(', ');
 
 function makeWinnerCell(round) {
@@ -228,7 +230,7 @@ const Stage = {
   // 선물을 공개하기 전에는 무엇인지 알려 주지 않는다.
   renderTitle(show, round) {
     const isKnown = round && this.isPrizeKnown(show, round);
-    const no = !round ? '예정된 라운드 없음' : isKnown ? roundLabel(round) : `${round.no}번째 선물`, prize = !round ? '' : isKnown ? prizeLabel(round) : '??? ????';
+    const no = !round ? '예정된 라운드 없음' : isKnown ? roundLabel(round) : `${round.no}번째 선물`, prize = !round ? '' : isKnown ? prizeLabel(round) : hiddenPrize(round);
     if ($('roundNo').textContent !== no) $('roundNo').textContent = no;
     if ($('roundPrize').textContent !== prize) $('roundPrize').textContent = prize;
   },
@@ -352,8 +354,8 @@ const Stage = {
     const isRevealed = game?.phase === 'revealed' || this.isAutoRevealed(game);
     const head = GameTools.drawScene(this.scene, game?.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
     const heads = [head ?? []].flat();
-    if (Speech.winners().length) Reactions.draw(ctx, width, height, heads);   // 말풍선이 이모지에 가리지 않게 먼저 그린다
     GameTools.bubbles(ctx, width, height, Speech.bubbles().filter(({ index }) => heads[index]).map(({ index, text, ms }) => ({ head: heads[index], text, ms })));
+    if (Speech.winners().length) Reactions.draw(ctx, width, height, heads);   // 이모지가 말풍선에 가리지 않게 나중에 그린다
   },
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.

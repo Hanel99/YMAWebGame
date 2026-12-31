@@ -44,6 +44,7 @@ Xmas.scenes.treeclimb = Xmas.game({
     const isCrowded = count > 20 && lead.p > 0.55;   // 위쪽은 좁아서 앞선 사람만 이름을 쓴다
     for (const [i, { seat, x, y }] of list.entries()) if (!isCrowded || i >= count - 5) s.tag(seat, x, y + Xmas.label(size) * 0.7, Xmas.label(size), count <= 10 || seat === lead.seat);
     Xmas.flakes(ctx, w, h, shown, 30);
-    if (t > 0) GameKit.badge(ctx, `1등 ${s.name(lead.seat)}`);
+    Sfx.events('bump', plan.falls.flat().map(k => (k - 1) * CLIMB.STEP_MS), t);
+    GameKit.ranking(ctx, w, h, [...list].reverse().map(({ seat }) => ({ name: s.name(seat), color: s.color(seat) })), { alpha: GameKit.clamp((t - 1200) / 500) });
   }
 });

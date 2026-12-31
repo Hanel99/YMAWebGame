@@ -225,7 +225,7 @@ const MarbleRun = {
         const t = clamp(((m.x - w.x1) * ax + (m.y - w.y1) * ay) / (ax * ax + ay * ay), 0, 1);
         bounce(m, w.x1 + ax * t, w.y1 + ay * t, r + THICK, 0.3);
       }
-      for (const p of row.pegs) bounce(m, p.x, p.y, r + p.radius, p.isBumper ? 0.6 : 0.5, 0, 0, p.isBumper ? 1.6 : 0);
+      for (const p of row.pegs) if (bounce(m, p.x, p.y, r + p.radius, p.isBumper ? 0.6 : 0.5, 0, 0, p.isBumper ? 1.6 : 0)) p.hitAt = sim.time;
       for (const s of row.springs) {
         const ax = s.x2 - s.x1, ay = s.y2 - s.y1;
         const t = clamp(((m.x - s.x1) * ax + (m.y - s.y1) * ay) / (ax * ax + ay * ay), 0, 1);
@@ -300,7 +300,7 @@ const MarbleRun = {
       }
       // 같은 순간에 들어오면 더 멀리 간 구슬이 앞선다.
       const arrived = marbles.filter(m => !m.rank && m.y > course.finish).sort((a, b) => b.y - a.y || a.id - b.id);
-      for (const m of arrived) { sim.finished.push(m); m.rank = sim.finished.length; }
+      for (const m of arrived) { sim.finished.push(m); m.doneAt = sim.time; m.rank = sim.finished.length; }
       if (sim.winner === null && sim.finished.length) sim.winner = sim.finished[0].id;
       if (!sim.winners && sim.finished.length >= goal) sim.winners = sim.finished.slice(0, goal).map(m => m.id);
       sim.order.sort((a, b) => (a.rank || 999) - (b.rank || 999) || b.y - a.y || a.id - b.id);
@@ -488,6 +488,12 @@ const MarbleRun = {
           GameTools.ball(ctx, toX(s.x), toY(s.y), unit * 0.16, '#fff');
         }
 
+        // 화면에 보이는 것에 부딪힐 때만 소리를 낸다.
+        const hits = list => list.map(({ hitAt = -9 }) => hitAt * 1000);
+        Sfx.events('spring', hits(course.springs.filter(s => isSeen(Math.min(s.y1, s.y2), Math.max(s.y1, s.y2)))), sim.time * 1000);
+        Sfx.events('bounce', hits(course.pegs.filter(p => p.isBumper && isSeen(p.y, p.y))), sim.time * 1000);
+        Sfx.events('ding', sim.finished.slice(0, goal - 1).map(({ doneAt }) => doneAt * 1000), sim.time * 1000);
+
         // 구슬과 닉네임. 앞선 구슬을 나중에 그려 위에 보이게 한다.
         const isStarted = winners.length > 0;
         const spots = sim.order.map((m, place) => {
@@ -516,18 +522,9 @@ const MarbleRun = {
           GameTools.tag(ctx, participants[person].name, x, y - r * unit - size * 0.65, size, w, count <= 12 || (ranked > 0 && place < 5));
         }
 
-        // 왼쪽 위: 지금 순위, 오른쪽: 전체 코스에서의 위치
+        // 오른쪽 위: 지금 순위, 오른쪽 끝: 전체 코스에서의 위치
         if (isRunning) {
-          const boardW = Math.max(92, Math.min(130, w * 0.25)), rowH = 19, shown = ranked > 0 ? sim.order.slice(0, 5) : [];
-          ctx.globalAlpha = ranked;
-          GameTools.box(ctx, 6, 6, boardW, shown.length * rowH + 8, 8, '#0b1f1dcc');
-          shown.forEach((m, i) => {
-            const person = personAt[m.id], y = 10 + rowH * (i + 0.5);
-            GameTools.text(ctx, String(i + 1), 17, y, 12, i >= goal ? '#a9cdc8' : '#ffd36b');
-            GameTools.ball(ctx, 30, y, 4.5, this.color(person));
-            GameTools.name(ctx, participants[person].name, 38 + (boardW - 40) / 2, y, boardW - 42, rowH - 4, i >= goal ? '#fff' : '#ffd36b', 12);
-          });
-          ctx.globalAlpha = 1;
+          GameKit.ranking(ctx, w, h, sim.order.slice(0, 5).map(m => ({ name: participants[personAt[m.id]].name, color: this.color(personAt[m.id]) })), { total: count, goal, right: 20, alpha: ranked });
           const mapTop = 12, mapH = h - 24, mapX = w - 9;
           GameTools.box(ctx, mapX - 2, mapTop, 4, mapH, 2, '#ffffff40');
           for (const m of [...sim.order].reverse()) {

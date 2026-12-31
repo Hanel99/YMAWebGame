@@ -148,6 +148,12 @@ GAMES.lottery = {
           simulated += STEP_MS;
           step(simulated < MIX_END + (goal - 1) * GAP, simulated);
         }
+        // 공이 섞이는 소리, 관으로 빨려 드는 소리, 관에서 떨어지는 소리
+        if (elapsed < MIX_END + (goal - 1) * GAP) Sfx.step('roll', Math.floor(elapsed / 170));
+        if (winners.length) {
+          Sfx.events('throw', winners.map((_, k) => MIX_END + k * GAP), elapsed);
+          Sfx.events('bounce', winners.map((_, k) => TUBE_END + k * GAP), elapsed);
+        }
         const clamp = v => Math.max(0, Math.min(1, v));
         const mix = (a, b, v) => a + (b - a) * v;
         // 통, 통 꼭대기에서 오른쪽으로 돌아 내려오는 관, 가운데 앞의 받침대

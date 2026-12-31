@@ -45,6 +45,9 @@ GAMES.chimney = Xmas.game({
       if (now?.isPeek && now.seat === seat && since < stayMs + 500) GameTools.tag(ctx, since < stayMs ? '들어갔나?' : '퉤!', x, y - size * 1.25, Math.max(12, size * 0.19), w, true);
     }
     if (box?.isFlying) drawGift();
+    Sfx.events('bounce', hops.slice(0, -1).map(({ at }) => at), t);
+    Sfx.events('pop', hops.flatMap(({ isPeek }, j) => isPeek ? [hops[j + 1].at - hops[j + 1].flyMs] : []), t);   // 퉤!
+    Sfx.events('splash', [hops.at(-1).at], t);
     if (isIn) GameKit.pop(ctx, w, h * 0.12, '쏙!', Math.min(w, h) * 0.13, since - 250, 1100);
     Xmas.flakes(ctx, w, h, shown);
   }

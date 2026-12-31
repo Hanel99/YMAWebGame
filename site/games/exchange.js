@@ -49,6 +49,9 @@ GAMES.exchange = Xmas.game({
       ctx.globalAlpha = 1;
     }
     if (t > 0 && !isStop) for (let i = 0; i < 6; i++) { const p = (shown / 1900 + i / 6) % 1; ctx.globalAlpha = Math.sin(p * Math.PI); GameTools.text(ctx, i % 2 ? '♪' : '♫', w * (0.3 + i * 0.08) + Math.sin(shown / 300 + i) * 8, h * (0.2 - p * 0.14), Math.min(w, h) * 0.055, '#ffd36b'); ctx.globalAlpha = 1; }
+    if (t > 0 && !isStop) Sfx.step('throw', k * 100 + Math.floor(beat));
+    Sfx.events('whistle', [round.beats * EXCHANGE.BEAT_MS], inRound - EXCHANGE.GATHER_MS);
+    Sfx.events('out', [0], openMs);
     GameKit.badge(ctx, `남은 상자 ${openMs > 0 ? n - round.out.length : n}개`);
     if (round.isLast) GameKit.pop(ctx, w, h * 0.12, isStop ? '누가 진짜일까?' : '마지막 두 상자!', Math.min(w, h) * 0.09, isStop ? inRound - EXCHANGE.GATHER_MS - round.beats * EXCHANGE.BEAT_MS : inRound, t > plan.finishMs ? 0 : Infinity);
     else GameKit.pop(ctx, w, h * 0.5, '멈춤!', Math.min(w, h) * 0.11, openMs + 450, 900);

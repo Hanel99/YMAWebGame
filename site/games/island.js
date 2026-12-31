@@ -140,6 +140,7 @@ GAMES.island = {
           const blinkMs = isFinal ? FINAL_MS : BLINK_MS;
           const p = clamp(t / blinkMs), blinks = cuts[k].blinks;
           const step = Math.min(blinks - 1, Math.floor(blinks * (1 - (1 - p) ** 2)));
+          Sfx.step('tick', k * 100 + step);
           const isDropSide = (blinks - 1 - step) % 2 === 0;
           warned = tile => (isFinal && p > 0.85) || cuts[k].dropTiles.includes(tile) === isDropSide;
         }
@@ -149,6 +150,9 @@ GAMES.island = {
         if (isTrembling) warned = () => true;
         const shakeOf = (tile, amount) => Math.sin((elapsed + (isRevealed ? revealedMs : 0)) / 18 + tile) * unit * amount;
         const tremble = isTrembling ? 0.012 + 0.035 * (revealedMs / TREMBLE) ** 2 : 0.012;
+
+        Sfx.events('rumble', [0], isRevealed ? revealedMs : -1);
+        Sfx.events('crash', [0], isRevealed ? revealedMs - TREMBLE : isFinal ? -1 : t - FALL_START);
 
         ctx.save();
         ctx.beginPath();

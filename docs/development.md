@@ -43,6 +43,8 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 
 당첨자를 여러 명 뽑는 라운드에도 쓰려면 게임에 `isMulti: true`를 넣고, `GameTools.winnersOf(game)`(당첨자들)와 `GameTools.goalOf(game)`(뽑는 사람 수)에 맞춰 그립니다. `fishing.js`가 가장 읽기 쉬운 예입니다.
 
+등수를 보여 줄 때는 `GameKit.ranking`을 씁니다. 모든 게임에서 같은 모양으로 오른쪽 위에 나옵니다. 남은 사람 수 같은 짧은 안내는 왼쪽 위에 `GameKit.badge`로 씁니다.
+
 산타의 선택과 크리스마스 레이스는 여러 장면을 묶은 게임입니다. 묶음은 `mixes.js`에서 고칩니다. 게임을 추가하면 [행사 진행 안내](guide.md)의 게임 목록도 고칩니다.
 
 ## 파일
@@ -55,7 +57,7 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 | `site/common.js` | 진행 화면, 참가 팝업, 당첨 내역 등 공통 기능 |
 | `site/chat.js` | 채팅, 당첨자의 한마디 |
 | `site/reactions.js` | 이모지 반응. 이모지 목록은 여기 있다 |
-| `site/sound.js` | 효과음과 음량 조절. 소리 파일 없이 브라우저에서 만든다 |
+| `site/sound.js` | 효과음과 음량 조절. 소리 파일 없이 브라우저에서 만든다. 게임에서는 그릴 때마다 `Sfx.events`(일어난 때)나 `Sfx.step`(횟수)을 부른다 |
 | `site/viewer.js`, `site/admin.js`, `site/test.js` | 페이지별 기능 |
 | `database.rules.json` | 데이터베이스 접근 규칙 |
 

@@ -92,7 +92,7 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 /* 사람마다 정해 둔 색. 앞의 점은 게임 속 캐릭터와 똑같은 색이다 */
 .who { color: hsl(var(--hue) 75% 25%); }
 .who::before { content: ''; display: inline-block; width: .7em; height: .7em; margin-right: 5px; border: 1px solid #1d2b3a66; border-radius: 50%; background: hsl(var(--hue) 80% 62%); }
-.badge { margin: 0 8px 0 -3px; padding: 1px 6px; border-radius: 5px; color: #fff; font-size: 12px; font-weight: 700; }
+.badge { display: inline-block; white-space: nowrap; margin: 0 8px 0 -3px; padding: 1px 6px; border-radius: 5px; color: #fff; font-size: 12px; font-weight: 700; }
 .from-admin { background: #e1efee; color: #15504b; font-weight: 600; }
 .from-admin .badge { background: var(--felt); }
 .from-winner { background: #ffebb0; color: #7a3500; font-weight: 700; }
@@ -107,9 +107,9 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .reactions button { min-height: 40px; padding: 0; font-size: 20px; line-height: 1; touch-action: manipulation; }
 .reactions button:active { transform: scale(.88); }
 @media (max-width: 899px) {
-  .chat .reactions { position: fixed; z-index: 3; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: 0 6px 18px #1d2b3a33; }
-  body:has(.chat .reactions:not([hidden])), body:has(> .viewer:not([hidden]) .chat .reactions:not([hidden])) { padding-bottom: 76px; }
-  body:has(.chat .reactions:not([hidden])) .toast { bottom: 76px; }
+  .chat-form:not(.speaking) .reactions { position: fixed; z-index: 3; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: 0 6px 18px #1d2b3a33; }
+  body:has(.chat-form:not(.speaking) .reactions:not([hidden])), body:has(> .viewer:not([hidden]) .chat-form:not(.speaking) .reactions:not([hidden])) { padding-bottom: 76px; }
+  body:has(.chat-form:not(.speaking) .reactions:not([hidden])) .toast { bottom: 76px; }
 }
 
 /* 당첨자의 채팅 입력창. 노란 테두리를 두르고 윗줄에 설명을 붙인다. 채팅이 화면 밖에 있어도 알아채도록 화면 아래에 붙여 둔다. */
@@ -117,6 +117,7 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 #speechOn { padding: 0; font-size: 14px; }
 .chat-form.speaking { position: fixed; z-index: 3; right: 8px; bottom: 8px; width: min(560px, calc(100vw - 16px)); overflow: hidden; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; box-shadow: 0 6px 18px #1d2b3a33; animation: speaking .7s ease-out 3; }
 .speaking .round-form { padding: 8px; }
+.speaking .reactions { margin: 0; padding: 8px 8px 0; }
 .speech-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; background: var(--gold); font-size: 14px; font-weight: 700; line-height: 1.35; }
 .speech-bar button { flex: none; width: 36px; min-height: 36px; padding: 0; border: 0; background: none; font-size: 22px; line-height: 1; }
 .speech-bar button:hover:not(:disabled) { background: #1d2b3a1f; }
@@ -126,8 +127,8 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .speech-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .speech-count.over { color: #a12616; font-weight: 700; }
 @keyframes speaking { 50% { box-shadow: 0 0 0 6px #f4b94280; } }
-body:has(.speaking) { padding-bottom: 132px; }
-body:has(.speaking) .toast { bottom: 132px; }
+body:has(.speaking) { padding-bottom: 180px; }
+body:has(.speaking) .toast { bottom: 180px; }
 #clearSpeech { justify-self: start; }
 #entryTitle:focus { outline: none; }
 
@@ -166,7 +167,7 @@ tr.current td { background: #fff4d9; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
-body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 132px; }
+body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 180px; }
 body:has(> .viewer) > header { min-height: 81px; }
 body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
 body:has(> .viewer) > :is(header, .notice) { width: 100%; }

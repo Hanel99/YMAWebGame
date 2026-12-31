@@ -59,6 +59,7 @@ Xmas.scenes.nicelist = Xmas.game({
     ctx.strokeStyle = GameTools.INK;
     ctx.stroke();
     ctx.restore();
+    Sfx.events('scratch', plan.outAt.map(at => at - 250), t);
     GameKit.badge(ctx, `남은 이름 ${s.left()}개`);
   }
 });

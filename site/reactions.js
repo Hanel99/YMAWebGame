@@ -27,8 +27,8 @@ const Reactions = {
     }));
   },
 
-  // 발표한 동안 버튼을 보여 준다. 당첨자가 한마디를 쓰는 중이면 입력창에 집중하도록 감춘다.
-  render() { $('reactions').hidden = !Speech.winners().length || Speech.isOn(); },
+  // 발표한 동안 버튼을 보여 준다. 당첨자도 한마디를 쓰면서 보낼 수 있다.
+  render() { $('reactions').hidden = !Speech.winners().length; },
 
   async send(index) {
     try {

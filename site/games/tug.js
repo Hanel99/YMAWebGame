@@ -141,6 +141,8 @@ const TugWar = {
             GameTools.tag(ctx, `오른쪽 ${round.teams[1].length}명`, x + barW * 0.87, y + barH / 2, barH * 0.62, w, true);
             const isLast = round.teams[0].length + round.teams[1].length === 2, big = Math.min(w, h) * 0.13;
             const title = isLast ? '결승전!' : `${k + 1}번째 판`;
+            Sfx.events('go', [pullStart], k > 0 ? inRound : -1);
+            Sfx.events('fall', [0], inRound - pullStart - round.pullMs);
             GameKit.pop(ctx, w, h * 0.21, title, big * 0.75, inRound, this.GATHER_MS);
             if (k > 0) GameKit.pop(ctx, w, h * 0.21, 'Start!', big, inRound - pullStart, 900);
             if (fall > 0 && !isLast) GameKit.pop(ctx, w, h * 0.21, `${round.win ? '오른쪽' : '왼쪽'} 승리!`, big * 0.85, fall * this.FALL_MS);

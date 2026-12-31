@@ -82,6 +82,8 @@ GAMES.cards = {
         const flip = clamp((elapsed - FLIP_START) / (FLIP_END - FLIP_START));
         const turn = clamp((elapsed - FLIP_END) / (SHUFFLE_END - FLIP_END)) * SHUFFLES;
         const k = Math.min(SHUFFLES - 1, Math.floor(turn)), part = smooth(turn - k);
+        Sfx.step('flip', elapsed < FLIP_START ? 0 : 1 + Math.floor(turn));
+        Sfx.events('throw', [SHUFFLE_END], elapsed);
         const pick = smooth(clamp((elapsed - SHUFFLE_END) / (PICK_END - SHUFFLE_END)));
         const place = i => {
           const a = slot(orders[k][i]), b = slot(orders[k + 1][i]);

@@ -12,12 +12,12 @@ GAMES.balloon = Xmas.game({
   }),
 
   draw(s) {
-    const { ctx, w, h, t, shown, plan, count } = s, layout = Xmas.rows(w, h, { top: 0.12, bottom: 0.03, scale: 0.8, max: 0.6, ratio: 0.85 });
+    const { ctx, w, h, t, shown, plan, count } = s, layout = Xmas.rows(w - GameKit.rankingRoom(w), h, { top: 0.12, bottom: 0.03, scale: 0.8, max: 0.6, ratio: 0.85 });
     Xmas.night(ctx, w, h, shown, 0.72);
     for (const x of [0.06, 0.94]) Xmas.tree(ctx, w * x, h * 0.8, h * 0.3);
-    let lead = -1, most = 0;
     const sizeOf = ({ rate, endAt }) => rate * Math.min(t, endAt);
-    plan.seats.forEach((one, seat) => { if (t >= one.endAt && !one.isPop && sizeOf(one) > most) { most = sizeOf(one); lead = seat; } });
+    // 터지지 않게 묶은 풍선만 순위에 든다.
+    const ranking = plan.seats.map((one, seat) => ({ seat, size: sizeOf(one) })).filter(({ seat }) => t >= plan.seats[seat].endAt && !plan.seats[seat].isPop).sort((a, b) => b.size - a.size), lead = ranking[0]?.seat ?? -1;
     plan.seats.forEach((one, seat) => {
       const { x, y, size } = s.place(seat, layout), isOver = t >= one.endAt, since = t - one.endAt, body = size * 0.42, ground = y + size * 0.52;
       const puff = isOver ? 0 : Math.max(0, Math.sin(t / 190 + seat)) * 0.04, r = size * (0.035 + 0.29 * Math.sqrt(sizeOf(one) / 23500)) * (1 + puff);
@@ -54,8 +54,10 @@ GAMES.balloon = Xmas.game({
       s.tag(seat, x, ground + Xmas.label(size * 0.7) * 0.6, Xmas.label(size * 0.7), count <= 12);
       ctx.globalAlpha = 1;
     });
+    Sfx.events('pop', plan.seats.filter(one => one.isPop).map(one => one.endAt), t);
+    Sfx.events('ding', plan.seats.filter(one => !one.isPop).map(one => one.endAt), t);
     const blowing = plan.seats.filter(one => t < one.endAt).length;
     GameKit.badge(ctx, blowing ? `부는 중 ${blowing}명` : '끝!');
-    if (lead >= 0) GameKit.badge(ctx, `1등 ${s.name(lead)} ${Math.floor(most / 200)}cm`, 8, 40);
+    GameKit.ranking(ctx, w, h, ranking.map(({ seat, size }) => ({ name: s.name(seat), color: s.color(seat), score: `${Math.floor(size / 200)}cm` })), { total: count });
   }
 });

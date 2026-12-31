@@ -42,6 +42,7 @@ Xmas.scenes.stocking = Xmas.game({
       s.mark(seat, x, y + size * 0.4, size * 0.8);
       if (openMs < 700 || isLast) s.tag(seat, x, y + size * (isLast && s.left() <= 2 ? 0.6 : 0.52), Xmas.label(size * 1.1), list.length <= 12);
     }
+    Sfx.events('out', plan.outAt, t);
     GameKit.badge(ctx, `남은 양말 ${s.left()}개`);
     if (s.count > 1) GameKit.pop(ctx, w, h * 0.1, '마지막 두 개!', Math.min(w, h) * 0.09, t - plan.finishMs + 2300, t > plan.finishMs ? 0 : Infinity);
   }

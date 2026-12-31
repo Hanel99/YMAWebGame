@@ -213,6 +213,8 @@ const SnowFight = {
           ctx.stroke();
 
           const best = sim.people.reduce((top, a) => a.outAt < 0 && a.kills > (top?.kills || 2) ? a : top, null);
+          Sfx.events('snow', sim.people.map(({ hurtAt }) => hurtAt * 1000), sim.time * 1000);
+          Sfx.events('out', sim.feed.map(({ at }) => at * 1000), sim.time * 1000);
           GameKit.badge(ctx, `남은 사람 ${sim.left}명`);
           if (best) GameKit.badge(ctx, `${participants[personAt[best.id]].name} ${best.kills}명 처치`, 8, 40);
           GameKit.feed(ctx, w, h, sim.feed, sim.time, id => participants[personAt[id]].name, '눈보라');

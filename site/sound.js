@@ -19,14 +19,41 @@ const Sfx = {
       { f: 784, at: 0.38, d: 0.9, v: 0.26, type: 'triangle' }, { f: 523, at: 0.38, d: 0.9, v: 0.18 }, { f: 659, at: 0.38, d: 0.9, v: 0.18 }]],
     bubble: ['말풍선', 80, [{ f: 460, to: 680, d: 0.09, v: 0.5 }]],
     react: ['이모지 반응', 130, [{ f: 540, to: 760, d: 0.07, v: 0.24 }]],
-    call: ['관리자 알림', 1000, [{ f: 659, d: 0.25, v: 0.28 }, { f: 880, at: 0.16, d: 0.45, v: 0.26 }]]
+    call: ['관리자 알림', 1000, [{ f: 659, d: 0.25, v: 0.28 }, { f: 880, at: 0.16, d: 0.45, v: 0.26 }]],
+    // 게임 속 소리. 사람이 많으면 자주 나므로 작고 짧게 만들고 간격을 넉넉히 둔다.
+    bump: ['쿵', 180, [{ f: 210, to: 75, d: 0.17, v: 0.5, type: 'triangle' }, { d: 0.04, v: 0.07 }]],
+    boom: ['폭탄 펑', 300, [{ d: 0.5, v: 0.24 }, { f: 190, to: 45, d: 0.55, v: 0.6, type: 'triangle' }]],
+    pop: ['풍선 펑', 120, [{ d: 0.07, v: 0.22 }, { f: 480, to: 170, d: 0.09, v: 0.35 }]],
+    fall: ['떨어짐', 220, [{ f: 620, to: 170, d: 0.36, v: 0.24 }]],
+    out: ['탈락', 260, [{ f: 370, d: 0.12, v: 0.22, type: 'triangle' }, { f: 277, at: 0.1, d: 0.2, v: 0.22, type: 'triangle' }]],
+    throw: ['휙', 180, [{ f: 300, to: 560, d: 0.09, v: 0.2 }]],
+    snow: ['눈덩이 퍽', 150, [{ d: 0.07, v: 0.14 }, { f: 260, to: 110, d: 0.09, v: 0.35 }]],
+    knock: ['딱', 90, [{ f: 920, to: 640, d: 0.06, v: 0.3, type: 'triangle' }]],
+    slide: ['스르륵', 300, [{ d: 0.4, v: 0.18 }]],
+    flip: ['카드 섞기', 150, [{ d: 0.06, v: 0.1 }, { f: 420, to: 520, d: 0.05, v: 0.12 }]],
+    whistle: ['멈춤 신호', 600, [{ f: 880, to: 940, d: 0.11, v: 0.24 }, { f: 880, to: 940, at: 0.14, d: 0.24, v: 0.24 }]],
+    found: ['발견', 200, [{ f: 620, to: 980, d: 0.12, v: 0.22 }]],
+    ding: ['딩', 200, [{ f: 988, d: 0.28, v: 0.18 }]],
+    splash: ['첨벙', 200, [{ d: 0.12, v: 0.08 }, { f: 620, to: 240, d: 0.12, v: 0.26 }]],
+    splat: ['잉크 철퍽', 200, [{ d: 0.08, v: 0.1 }, { f: 330, to: 120, d: 0.13, v: 0.35 }]],
+    scratch: ['줄 긋기', 200, [{ d: 0.2, v: 0.26 }]],
+    off: ['전구 꺼짐', 150, [{ f: 520, to: 210, d: 0.1, v: 0.3 }]],
+    spring: ['띠용', 220, [{ f: 240, to: 640, d: 0.15, v: 0.3 }]],
+    bounce: ['통', 180, [{ f: 430, to: 300, d: 0.08, v: 0.3 }]],
+    ice: ['꽁꽁', 180, [{ f: 1050, to: 1400, d: 0.1, v: 0.16 }, { f: 1400, at: 0.08, d: 0.16, v: 0.12 }]],
+    rumble: ['땅이 떨림', 800, [0, 0.2, 0.4, 0.6, 0.8, 1, 1.2, 1.4].map((at, i) => ({ f: 130, to: 90, at, d: 0.22, v: 0.15 + i * 0.025, type: 'triangle' }))],
+    crash: ['땅이 무너짐', 500, [{ d: 0.45, v: 0.13 }, { f: 230, to: 60, d: 0.5, v: 0.5, type: 'triangle' }]],
+    roll: ['공 구르는 소리', 120, [{ f: 340, to: 290, d: 0.05, v: 0.14 }]],
+    rise: ['솟아오름', 800, [{ f: 280, to: 900, d: 0.9, v: 0.2 }]]
   },
+  VARIED: new Set(['join', 'bump', 'pop', 'fall', 'snow', 'knock', 'flip', 'splash', 'splat', 'bounce', 'roll', 'throw']),   // 똑같은 소리가 되풀이되지 않게 높이를 조금씩 바꾸는 것
   volume: 50,        // 0~100
   isMuted: false,
   context: null,
   output: null,
   playedAt: {},      // 소리마다 마지막으로 낸 때
   seen: {},          // cue가 마지막으로 본 시각
+  marks: {},         // events와 step이 마지막으로 본 일
   countIndex: -1,
 
   // ---------- 소리 내기 ----------
@@ -34,8 +61,7 @@ const Sfx = {
     const now = performance.now();
     if (this.context?.state !== 'running' || !this.level() || now - (this.playedAt[name] ?? -Infinity) < this.SOUNDS[name][1]) return;
     this.playedAt[name] = now;
-    // 여럿이 잇달아 나타날 때 똑같은 소리가 되풀이되지 않게 높이를 조금씩 바꾼다.
-    this.schedule(this.context, this.output, name, name === 'join' ? 0.9 + Math.random() * 0.25 : 1);
+    this.schedule(this.context, this.output, name, this.VARIED.has(name) ? 0.9 + Math.random() * 0.22 : 1);
   },
 
   // 장면이 매 프레임 부른다. ms: 그 일이 일어난 뒤 지난 시간. 막 일어났을 때 한 번만 소리를 낸다.
@@ -44,6 +70,23 @@ const Sfx = {
     const last = this.seen[key] ?? 0;
     this.seen[key] = Math.max(0, ms);
     if (ms > 0 && ms < 400 && (last <= 0 || last > ms + 300)) this.play(name);
+  },
+
+  // 게임 안에서 여러 번 일어나는 일. 장면이 매 프레임 부른다. times: 일어나는 때들(ms), now: 지금(ms)
+  // 가장 최근 일이 새것이면 소리를 낸다. 뒤로 돌리면 다시 난다. 나중에 들어온 사람에게 지난 일은 들려주지 않는다.
+  events(name, times, now) {
+    let last = -Infinity;
+    for (const time of times) if (time <= now && time > last) last = time;
+    if (this.marks[name] === last) return;
+    this.marks[name] = last;
+    if (now - last < 400) this.play(name);
+  },
+
+  // 숫자가 커질 때마다 소리를 낸다. 때를 따로 적어 두지 않는 일(박자, 섞은 횟수)에 쓴다.
+  step(name, index) {
+    const key = 'step/' + name, last = this.marks[key];
+    this.marks[key] = index;
+    if (index > last) this.play(name);
   },
 
   // 출발 신호의 글자가 바뀔 때마다 부른다. index: 몇 번째 글자인지, 신호가 없으면 -1

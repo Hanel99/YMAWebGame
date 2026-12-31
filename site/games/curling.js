@@ -55,26 +55,6 @@ const IceCurling = {
     }
     if (leader < 0) return null;
     return { frames, bumps, throwAt, outAt, stops, ranks, order, gap, r, winner: leader, finishMs: time * 1000 + 700, penalty: count < 2 ? 0 : Math.max(0, time - 6 - last) + Math.max(0, Math.min(3, count - 1) - changes) };
-  },
-
-  // 순위표. side가 있으면 경기장 오른쪽 바깥에, 없으면 과녁에 걸리지 않는 오른쪽 아래에 둔다
-  board(s, list, side) {
-    const { ctx, w, h } = s, isWide = side >= 120, rows = isWide ? 8 : 4, rowH = isWide ? Math.min(30, h * 0.058) : 17, boxW = isWide ? Math.min(side - 14, 230) : w * 0.36, font = rowH * 0.56;
-    const boxH = rowH * (rows + 1) + 6, x = isWide ? w - side / 2 - boxW / 2 : w - boxW - 5, y = isWide ? h * 0.5 - boxH / 2 : h - boxH - 5;
-    GameTools.box(ctx, x, y, boxW, boxH, 8, '#0b1f1dd0');
-    GameTools.text(ctx, '순위 (cm)', x + boxW / 2, y + rowH * 0.56 + 2, font * 1.05, '#ffd36b');
-    for (let i = 0; i < rows; i++) {
-      const cy = y + rowH * (i + 1.5) + 3, one = list[i];
-      GameTools.text(ctx, String(i + 1), x + rowH * 0.55, cy, font, this.MEDALS[i] || '#a9bdb9');
-      if (!one) { if (i < s.count) GameTools.text(ctx, '-', x + boxW * 0.5, cy, font, '#6c827e'); continue; }
-      const cmW = font * 2, nameX = x + rowH * 1.55, nameW = boxW - rowH * 1.6 - cmW - 6;
-      GameTools.ball(ctx, x + rowH * 1.15, cy, rowH * 0.2, s.color(one.seat));
-      // 긴 닉네임은 너무 작아지지 않게 줄여 쓴다.
-      let name = s.name(one.seat);
-      for (let chars = [...name]; GameTools.widthOf(ctx, name) * font * 0.78 > nameW && chars.length > 1;) { chars = chars.slice(0, -1); name = chars.join('') + '…'; }
-      GameTools.name(ctx, name, nameX + nameW / 2, cy, nameW, rowH, i === 0 ? '#ffd36b' : '#fff', font);
-      GameTools.text(ctx, String(this.cm(one.d)), x + boxW - cmW / 2 - 4, cy, font * 0.9, '#c3d3d0');
-    }
   }
 };
 
@@ -84,15 +64,16 @@ GAMES.curling = Xmas.game({
   plan: (count, random) => Xmas.best(16, () => IceCurling.run(count, random)),
 
   draw(s) {
-    const { ctx, w, h, t, shown, plan, count } = s, unit = Math.min(w, h), side = (w - unit) / 2, X = v => w / 2 + (v - 0.5) * unit, Y = v => h / 2 + (v - 0.5) * unit, cx = X(IceCurling.X), cy = Y(IceCurling.Y), r = plan.r * unit;
-    const isWide = side >= 120, ranking = plan.ranks.findLast(({ at }) => t >= at)?.list || [];
+    const { ctx, w, h, t, shown, plan, count } = s, room = GameKit.rankingRoom(w), unit = Math.min(w - room, h), side = Math.max(0, Math.min((w - unit) / 2, w - room - unit)), X = v => side + v * unit, Y = v => h / 2 + (v - 0.5) * unit, cx = X(IceCurling.X), cy = Y(IceCurling.Y), r = plan.r * unit;
+    // 순위표가 과녁을 가리지 않게 경기장 오른쪽을 비워 둔다.
+    const isWide = side >= 120, rightX = side + unit, ranking = plan.ranks.findLast(({ at }) => t >= at)?.list || [];
     ctx.fillStyle = '#b9dcec';
     ctx.fillRect(0, 0, w, h);
     ctx.strokeStyle = '#ffffff70';
     ctx.lineWidth = 2;
     for (let i = 0; i < 12; i++) { ctx.beginPath(); ctx.moveTo(w * (i / 11), h * ((i * 5 % 11) / 11)); ctx.lineTo(w * (i / 11) + w * 0.12, h * ((i * 5 % 11) / 11) + h * 0.05); ctx.stroke(); }
     // 경기장 바깥은 눈밭이다.
-    if (side > 4) for (const x of [0, w - side]) { ctx.fillStyle = '#e3eef5'; ctx.fillRect(x, 0, side, h); ctx.fillStyle = '#8fb4c8'; ctx.fillRect(x ? x : side - 4, 0, 4, h); }
+    for (const [x, wide] of [[0, side], [rightX, w - rightX]]) if (wide > 4) { ctx.fillStyle = '#e3eef5'; ctx.fillRect(x, 0, wide, h); ctx.fillStyle = '#8fb4c8'; ctx.fillRect(x ? x : side - 4, 0, 4, h); }
     ctx.fillStyle = '#ffffff80';
     ctx.fillRect(cx - 1, Y(0), 2, unit);
     for (const [k, color] of [[IceCurling.HOUSE, '#2f8f55'], [0.25, '#f4f9fc'], [0.16, '#d8402f'], [0.07, '#f4f9fc']]) GameTools.ball(ctx, cx, cy, k * unit, color);
@@ -178,7 +159,10 @@ GAMES.curling = Xmas.game({
       GameTools.tag(ctx, rank === 1 ? '1등!' : `${rank}등`, one.x, one.y - r * 1.5 - GameKit.smooth(since / 400) * r * 0.5, Math.max(13, r * (rank === 1 ? 1.1 : 0.8)), w, true);
       ctx.globalAlpha = 1;
     }
-    IceCurling.board(s, ranking, side);
+    GameKit.ranking(ctx, w, h, ranking.map(({ seat, d }) => ({ name: s.name(seat), color: s.color(seat), score: IceCurling.cm(d) })), { total: count, rows: h >= 420 ? 8 : 5, title: '순위 (cm)' });
+    Sfx.events('slide', plan.throwAt.map(at => at * 1000), t);
+    Sfx.events('knock', plan.bumps.map(({ at }) => at), t);
+    Sfx.events('fall', plan.outAt, t);
     GameKit.badge(ctx, `남은 돌 ${waiting.length}개`);
     const up = plan.order.findLast(seat => sec >= plan.throwAt[seat] - walkS);
     if (up !== undefined && t < plan.finishMs && plan.gap > 0.8) GameKit.badge(ctx, `${plan.order.indexOf(up) + 1}번째 ${s.name(up)}`, 8, 40);

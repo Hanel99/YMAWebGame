@@ -60,6 +60,7 @@
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
+      <div id="reactions" class="reactions" role="group" aria-label="이모지 반응" hidden></div>
       <button id="clearSpeech" type="button" class="small" hidden>당첨자의 한마디 지우기</button>
       <section id="participantArea" hidden>
         <h2 id="participantCount"></h2>
@@ -118,7 +119,6 @@
             <p id="speechHint" role="status"></p>
             <button id="speechOff" type="button" aria-label="한마디 그만두고 일반 채팅 쓰기" title="일반 채팅 쓰기">×</button>
           </div>
-          <div id="reactions" class="reactions" role="group" aria-label="이모지 반응" hidden></div>
           <button id="speechOn" type="button" class="link" hidden>당첨자의 한마디 쓰기</button>
           <div class="round-form">
             <div class="grow"><input id="chatText" maxlength="100" autocomplete="off" aria-label="메시지" placeholder="메시지 입력" required><span id="speechCount" class="speech-count" aria-hidden="true" hidden></span></div>

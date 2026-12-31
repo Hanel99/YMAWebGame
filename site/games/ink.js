@@ -336,7 +336,7 @@ const InkBattle = {
         while (steps < targetSteps) { sim.step(); turn(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS));
 
-        const panelW = Math.max(88, Math.min(150, w * 0.27));
+        const panelW = GameKit.rankingW(w);
         const left = 4, top = 4, arenaW = w - panelW - 12, arenaH = h - 8;
         const toX = x => left + x * arenaW, toY = y => top + y * arenaH;
         const base = Math.min(arenaW, arenaH);
@@ -460,38 +460,21 @@ const InkBattle = {
         // 랭크 에어리어는 순위와 킬 로그 사이에 지금 점령한 사람을 보여 준다.
         const HOLD_COLOR = '#6b8a5c';   // 칸 색에 노란빛을 30%쯤 섞은 색
         const holdH = isClam ? 0 : 50, holder = isClam ? null : sim?.holder ?? null;
-        const rowH = Math.min(46, (h - 60 - logH - holdH) / 5), mid = px + panelW / 2;
-        GameTools.box(ctx, px, top, panelW, 44 + rowH * 5, 10, '#17443f');
-        GameTools.text(ctx, isClam ? '바지락' : '카운트', mid, top + 14, 14, '#fff');
-        GameTools.text(ctx, `먼저 ${GOAL}${isClam ? '개' : '초'}`, mid, top + 31, 11, '#a9cdc8');
-        ranking.slice(0, 5).forEach((a, i) => {
-          const person = personAt[a.id], y = top + 42 + rowH * i;
-          const isHolding = a.id === holder && !isRevealed, isBright = isWinner(person);
-          ctx.save();
-          ctx.beginPath();
-          ctx.rect(px, top, panelW, 44 + rowH * 5);
-          ctx.clip();
-          if (isHolding) { ctx.shadowColor = '#ffe27a70'; ctx.shadowBlur = 8 + Math.sin(elapsed / 160) * 4; }   // 점령 중이면 은은하게 노란빛이 돈다
-          GameTools.box(ctx, px + 4, y, panelW - 8, rowH - 4, 6, isHolding ? HOLD_COLOR : isWinner(person) ? '#f4b942' : '#2b716b');
-          ctx.restore();
-          const bar = (panelW - 8) * a.score / GOAL;
-          if (bar > 4 && !isWinner(person)) GameTools.box(ctx, px + 4, y + rowH - 9, bar, 5, 2, this.paintColor(person));
-          if (isBright) GameTools.ball(ctx, px + 13, y + rowH / 2 - 3, 6, GameTools.INK);
-          ctx.fillStyle = this.paintColor(person);
-          ctx.beginPath();
-          ctx.arc(px + 13, y + rowH / 2 - 3, 4.5, 0, Math.PI * 2);
-          ctx.fill();
-          const color = isBright ? GameTools.INK : '#fff';
-          const nameW = panelW - 50;
-          GameTools.name(ctx, participants[person].name, px + 21 + nameW / 2, y + rowH / 2 - 3, nameW, rowH - 12, color, 13);
-          GameTools.text(ctx, isClam ? String(a.score) : (Math.floor(a.score * 10 + 1e-6) / 10).toFixed(1), px + panelW - 18, y + rowH / 2 - 3, 16, color);
-        });
+        const mid = px + panelW / 2, PANEL = '#0b1f1dd8';
+        const bottom = GameKit.ranking(ctx, w, h, ranking.map(a => {
+          const person = personAt[a.id], isHolding = a.id === holder && !isRevealed;
+          return {
+            name: participants[person].name, color: this.paintColor(person), bar: a.score / GOAL,
+            score: isClam ? a.score : (Math.floor(a.score * 10 + 1e-6) / 10).toFixed(1),
+            fill: isHolding ? HOLD_COLOR : isWinner(person) ? '#8a6a1e' : undefined, glow: isHolding ? 8 + Math.sin(elapsed / 160) * 4 : 0   // 점령 중이면 은은하게 노란빛이 돈다
+          };
+        }), { total: count, rows: 5, title: `${isClam ? '바지락' : '카운트'} (먼저 ${GOAL}${isClam ? '개' : '초'})`, rowH: Math.max(16, Math.min(38, (h - 50 - logH - holdH) / 5)), right: 2, y: top });
 
         // 그 아래: 누가 누구를 쓰러뜨렸는지. 새 기록이 위에서 밀고 들어온다.
-        const logTop = top + 44 + rowH * 5 + 5 + holdH;
+        const logTop = bottom + 5 + holdH;
         if (!isClam) {
           const y = logTop - holdH, person = holder === null ? null : personAt[holder];
-          GameTools.box(ctx, px, y, panelW, holdH - 5, 10, person === null ? '#17443f' : HOLD_COLOR);
+          GameTools.box(ctx, px, y, panelW, holdH - 5, 8, person === null ? PANEL : HOLD_COLOR);
           GameTools.text(ctx, '점령 중', mid, y + 11, 11, person === null ? '#a9cdc8' : '#ffe9a3');
           if (person === null) GameTools.text(ctx, '비어 있음', mid, y + 29, 13, '#a9cdc8');
           else {
@@ -499,9 +482,11 @@ const InkBattle = {
             GameTools.name(ctx, participants[person].name, px + 21 + (panelW - 28) / 2, y + 29, panelW - 28, 22, '#fff', 16);
           }
         }
-        GameTools.box(ctx, px, logTop, panelW, logH, 10, '#17443f');
+        GameTools.box(ctx, px, logTop, panelW, logH, 8, PANEL);
         GameTools.text(ctx, '킬 로그', mid, logTop + 12, 12, '#a9cdc8');
         const kills = (sim?.kills || []).slice(0, logRows);
+        if (sim) Sfx.events('splat', sim.kills.map(({ at }) => at * 1000), sim.time * 1000);
+        Sfx.events('whistle', [endMs], elapsed);
         const slide = kills.length ? 1 - clamp((sim.time - kills[0].at) / 0.2) : 0;
         ctx.save();
         ctx.beginPath();

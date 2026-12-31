@@ -121,6 +121,7 @@ GAMES.ladder = Xmas.game({
         if (count > 1) GameKit.pop(ctx, w, GameKit.mix(top, h, 0.5), '선물은 어디에?', Math.min(w, h) * 0.09, t - plan.finishMs + 1500, t > plan.finishMs ? 0 : Infinity);
       }
     });
+    Sfx.step('tick', (isFinal ? 100 : 0) + Math.floor(p * (CandyLadder.ROWS + 1)));
     GameKit.badge(ctx, isFinal ? '결승' : `예선 ${n}개 조`);
   }
 });

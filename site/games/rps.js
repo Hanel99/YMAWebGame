@@ -137,6 +137,10 @@ const RpsCup = {
             const chant = isShaking ? ['가위', '바위', '보!'].slice(0, 1 + Math.floor(turnMs / this.SHAKE_MS * 3)).join(' ') : '';
             GameTools.tag(ctx, isWaiting ? '마지막 승부!' : chant || name, w / 2, titleH / 2 + 2, Math.min(titleH * 0.62, w * 0.09), w, true);
           }
+          if (round && playMs >= 0 && turn < round.turns) {
+            Sfx.step('tick', k * 100 + turn * 4 + Math.min(3, 1 + Math.floor(turnMs / this.SHAKE_MS * 3)));
+            Sfx.events('knock', [this.SHAKE_MS], turnMs);
+          } else if (k <= 0) Sfx.step('tick', 0);
           if (winner === undefined) return undefined;
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: wonMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });

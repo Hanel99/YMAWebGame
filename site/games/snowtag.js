@@ -85,6 +85,7 @@ GAMES.snowtag = Xmas.game({
     }
     const left = caughtAt.filter(time => time > t).length;
     for (const { k, x, y } of all) if (k < count && (t < caughtAt[k] || t - caughtAt[k] < 1200)) s.tag(k, x, y + Xmas.label(size) * 0.7, Xmas.label(size * 1.1), left <= 8);
+    Sfx.events('ice', caughtAt, t);
     GameKit.badge(ctx, `남은 사람 ${left}명`);
     const lastTwo = [...caughtAt].sort((a, b) => a - b)[count - 3];
     if (count > 2) GameKit.pop(ctx, w, h * 0.2, '마지막 두 명!', Math.min(w, h) * 0.09, t - lastTwo - 300, 1600);

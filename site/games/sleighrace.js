@@ -24,8 +24,8 @@ Xmas.scenes.sleighrace = Xmas.game({
   draw(s) {
     const { ctx, w, h, t, shown, plan, count } = s, { STOPS } = SLEIGH;
     Xmas.night(ctx, w, h, shown, 1);
-    GameTools.ball(ctx, w * 0.8, h * 0.1, h * 0.05, '#fdf3cf');
-    const top = h * 0.13, laneH = (h - top) / count, size = Math.min(laneH * 1.05, w * 0.11, h * 0.15), big = Math.max(size, Math.min(20, h * 0.045)), left = big * 0.7, right = w - big * 1.6, X = k => GameKit.mix(left, right, k / (STOPS + 1)), roof = Math.min(laneH * 0.42, big * 0.55);
+    GameTools.ball(ctx, w * 0.6, h * 0.08, h * 0.05, '#fdf3cf');
+    const top = h * 0.13, laneH = (h - top) / count, size = Math.min(laneH * 1.05, w * 0.11, h * 0.15), big = Math.max(size, Math.min(20, h * 0.045)), left = big * 0.7, right = w - GameKit.rankingRoom(w) - big * 1.6, X = k => GameKit.mix(left, right, k / (STOPS + 1)), roof = Math.min(laneH * 0.42, big * 0.55);
     // 결승선
     const goalX = X(STOPS + 1) + big * 1.35, cell = Math.max(5, h / 60);
     for (let y = top - 6, r = 0; y < h; y += cell, r++) for (let c = 0; c < 2; c++) { ctx.fillStyle = (r + c) % 2 ? '#fff' : GameTools.INK; ctx.fillRect(goalX + c * cell - cell, y, cell, cell); }
@@ -57,7 +57,8 @@ Xmas.scenes.sleighrace = Xmas.game({
       if (k > 0 && isMiss && since < 700 && isRoomy) GameTools.tag(ctx, '빗나감!', x, y - big * 0.95, Math.max(10, big * 0.24), w, true);
     }
     for (const { seat, x, lane } of list) { const label = Math.max(8, Math.min(16, big * 0.3)); s.tag(seat, x - (count > 20 ? big * 0.9 : 0), top + laneH * (lane + 0.97) - label * 0.3, label, count <= 12); }
-    const lead = list.reduce((a, b) => b.x > a.x ? b : a);
-    if (t > 0) GameKit.badge(ctx, `1등 ${s.name(s.isDone ? plan.winner : lead.seat)}  배달 ${Math.min(STOPS, lead.k)}/${STOPS}`);
+    Sfx.step('ding', Math.min(STOPS, Math.max(...list.map(({ k }) => k))));
+    const isFirst = ({ seat }) => s.isDone && seat === plan.winner, ranking = [...list].sort((a, b) => isFirst(b) - isFirst(a) || b.x - a.x);
+    GameKit.ranking(ctx, w, h, ranking.map(({ seat, k }) => ({ name: s.name(seat), color: s.color(seat), score: `${Math.min(STOPS, k)}개` })), { title: `배달 (${STOPS}개)`, alpha: GameKit.clamp((t - 1200) / 500) });
   }
 });

@@ -120,6 +120,8 @@ GAMES.chairs = Xmas.game({
     if (t > 0 && !isStop) for (let i = 0; i < 6; i++) { const p = (shown / 1900 + i / 6) % 1; ctx.globalAlpha = Math.sin(p * Math.PI); GameTools.text(ctx, i % 2 ? '♪' : '♫', w * (0.3 + i * 0.08) + Math.sin(shown / 300 + i) * 8, h * (0.24 - p * 0.16), Math.min(w, h) * 0.06, '#ffd36b'); ctx.globalAlpha = 1; }
     GameKit.badge(ctx, `남은 사람 ${isStop && dash >= 1 ? round.k : n}명`);
     GameKit.badge(ctx, `상자 ${round.k}개`, 8, 40);
+    Sfx.events('whistle', [0], stopMs);
+    Sfx.events('out', [DASH_MS], stopMs);
     GameKit.pop(ctx, w, h * 0.5, '멈춤!', Math.min(w, h) * 0.12, stopMs, 800);
     if (round.k === plan.goal) GameKit.pop(ctx, w, h * 0.08, plan.goal > 1 ? `마지막 상자 ${plan.goal}개!` : '마지막 상자 하나!', Math.min(w, h) * 0.09, inRound, 1700);
   }

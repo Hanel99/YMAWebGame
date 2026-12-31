@@ -75,6 +75,9 @@ const BombPass = {
         const dark = isLast && boomMs < 200 ? smooth((pass - this.DARK_AT) * round.passMs / 450) : 0;   // 불이 꺼진 정도
         const isBoom = boomMs >= 0;
 
+        if (round) Sfx.events('throw', round.paths.flatMap(({ times }) => times.slice(1)).map(time => time * round.passMs), inRound < this.GATHER_MS ? -1 : pass * round.passMs);
+        Sfx.events('boom', [0], boomMs);
+
         return GameKit.frame(ctx, w, h, '#3b2f4a', () => {
           const shake = isBoom && boomMs < 350 ? Math.sin(boomMs / 14) * 6 * (1 - boomMs / 350) : 0;
           ctx.translate(shake, shake * 0.6);

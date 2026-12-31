@@ -70,6 +70,8 @@ GAMES.delivery = Xmas.game({
       GameKit.pop(ctx, w, h * 0.1, '이번엔 진짜 선물!', Math.min(w, h) * 0.085, t - plan.dropAt, 2600);
     }
     Xmas.flakes(ctx, w, h, shown);
+    Sfx.events('out', plan.outAt, t);
+    Sfx.events('ding', [plan.dropAt], t);
     GameKit.badge(ctx, `남은 사람 ${s.left()}명`);
   }
 });

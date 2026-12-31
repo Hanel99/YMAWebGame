@@ -190,6 +190,8 @@ const BumperCars = {
           const tagSize = Math.max(9, Math.min(20, r * 0.62));
           for (const { person, x, y } of spots) if (!(isOut && person === winner)) GameTools.tag(ctx, participants[person].name, x, y - r - tagSize * 0.45, tagSize, w, sim.left <= 8);
 
+          Sfx.events('bump', sim.bumps.map(({ at }) => at * 1000), sim.time * 1000);
+          Sfx.events('fall', sim.feed.map(({ at }) => at * 1000), sim.time * 1000);
           GameKit.badge(ctx, `남은 차 ${sim.left}대`);
           GameKit.feed(ctx, w, h, sim.feed, sim.time, id => participants[personAt[id]].name, '미끄러짐');
           GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);

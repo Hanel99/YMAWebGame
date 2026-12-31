@@ -111,6 +111,46 @@ const GameKit = {
     GameTools.text(ctx, text, x + width / 2, y + 14.5, 14, '#fff');
   },
 
+  // 오른쪽 위의 순위표. 등수를 보여 주는 게임은 모두 이것을 쓴다. 아래쪽 끝의 y를 돌려준다.
+  //   list: 1등부터 [{ name, color, score, bar, fill, glow }]. score는 오른쪽에 쓸 글자, bar는 0~1로 차오르는 막대, fill과 glow는 줄의 바탕색과 번지는 빛. 이름과 색 말고는 없어도 된다
+  //   total: 순위에 들 수 있는 사람 수. 아직 순위에 없는 줄은 '-'로 비워 둔다. rows: 보여 줄 줄 수, goal: 금색으로 쓸 당첨권
+  // 게임 화면을 가리면 안 되는 게임은 오른쪽을 rankingRoom만큼 비워 두고 그린다.
+  rankingW(w) { return Math.max(110, Math.min(190, w * 0.27)); },
+  rankingRoom(w) { return this.rankingW(w) + 14; },
+  ranking(ctx, w, h, list, { total = list.length, rows = h >= 420 ? 5 : 3, goal = 1, title = '순위', titleSize = 13, titleColor = '#ffd36b', rowH = Math.max(18, Math.min(28, h * 0.04)), right = 8, y = 8, alpha = 1 } = {}) {
+    const boxW = this.rankingW(w), x = w - boxW - right, count = Math.min(rows, total), titleH = titleSize * 1.5 + 4, boxH = titleH + rowH * count + 5, font = Math.min(14, rowH * 0.62);
+    if (alpha <= 0) return y + boxH;
+    // 좁은 화면에서는 이름이 더 보이게 단위를 뺀다.
+    if (boxW < 140) list = list.map(one => typeof one.score === 'string' ? { ...one, score: one.score.replace(/(cm|개)$/, '') } : one);
+    ctx.globalAlpha = alpha;
+    GameTools.box(ctx, x, y, boxW, boxH, 8, '#0b1f1dd8');
+    GameTools.name(ctx, title, x + boxW / 2, y + titleH / 2 + 1, boxW - 12, titleH, titleColor, titleSize);
+    const scoreW = Math.max(0, ...list.slice(0, count).map(({ score }) => score === undefined ? 0 : GameTools.widthOf(ctx, String(score)) * font * 0.9)), nameX = x + 33, nameW = boxW - 33 - 6 - (scoreW && scoreW + 5);
+    for (let i = 0; i < count; i++) {
+      const top = y + titleH + rowH * i, cy = top + rowH / 2, one = list[i], isIn = i < goal;
+      if (one?.fill) {
+        ctx.save();
+        if (one.glow) { ctx.shadowColor = '#ffe27a70'; ctx.shadowBlur = one.glow; }
+        GameTools.box(ctx, x + 3, top + 1, boxW - 6, rowH - 2, 5, one.fill);
+        ctx.restore();
+      }
+      if (one?.bar > 0.03) GameTools.box(ctx, x + 4, top + rowH - 5, (boxW - 8) * Math.min(1, one.bar), 3, 1.5, one.color);
+      GameTools.text(ctx, String(i + 1), x + 12, cy, font * 0.9, isIn ? '#ffd36b' : '#a9cdc8');
+      if (!one) { GameTools.text(ctx, '-', nameX + nameW / 2, cy, font, '#6c827e'); continue; }
+      GameTools.ball(ctx, x + 25, cy, Math.min(4.5, rowH * 0.2), one.color);
+      // 긴 닉네임은 너무 작아지지 않게 줄여 쓴다.
+      let name = one.name;
+      for (let chars = [...name]; GameTools.widthOf(ctx, name) * font * 0.75 > nameW && chars.length > 1;) { chars = chars.slice(0, -1); name = chars.join('') + '…'; }
+      const size = Math.min(font, nameW / GameTools.widthOf(ctx, name));
+      GameTools.text(ctx, name, nameX + GameTools.widthOf(ctx, name) * size / 2, cy, size, isIn ? '#ffd36b' : '#fff');
+      if (one.score !== undefined) GameTools.text(ctx, String(one.score), x + boxW - 6 - GameTools.widthOf(ctx, String(one.score)) * font * 0.45, cy, font * 0.9, isIn ? '#ffd36b' : '#cfe3ee');
+    }
+    // 당첨권과 나머지를 가르는 선
+    if (goal > 1 && goal < count) { ctx.fillStyle = '#ffd36b'; ctx.fillRect(x + 6, y + titleH + rowH * goal - 1, boxW - 12, 2); }
+    ctx.globalAlpha = 1;
+    return y + boxH;
+  },
+
   // 오른쪽 위의 기록: 누가 누구를 떨어뜨렸는지. list는 새것부터 { by, who, at }, 이름은 nameOf(자리)로 찾는다. by가 -1이면 other를 쓴다
   feed(ctx, w, h, list, now, nameOf, other) {
     const rows = h >= 420 ? 5 : 3, rowH = 22, boxW = Math.min(210, w * 0.4), x = w - boxW - 8, nameW = (boxW - 28) / 2;
