@@ -102,8 +102,15 @@ function draw() {
 }
 
 function reveal() {
-  const duration = gameDuration(view.show.game);
-  return save(show => Rounds.reveal(show, store.now(), duration));
+  const id = view.show.game?.id;
+  return save(show => show.game?.id === id && show.game?.phase === 'drawing'
+    ? Rounds.reveal(show, store.now(), gameDuration(show.game)) : '이미 끝난 추첨입니다.');
+}
+
+function extendReveal() {
+  const id = view.show.game?.id;
+  return save(show => show.game?.id === id && show.game?.phase === 'drawing' && !isSelfRevealing(show.game)
+    ? Rounds.extendReveal(show, store.now(), gameDuration(show.game)) : '연장할 수 있는 추첨이 없습니다.');
 }
 
 function abort() {
@@ -313,20 +320,30 @@ async function giveColorsIfNeeded() {
   }
 }
 
-// 끝나는 순간 바로 공개하는 게임은 공개하기를 대신 눌러 준다.
-let revealingUntil = 0;
+// 바로 공개하는 게임이거나, 관리자가 공개할 시간이 끝났으면 결과를 기록한다.
+let revealInFlight = false;
+let revealRetry = { id: null, at: 0 };
 async function autoReveal() {
   const game = view?.show.game;
-  if (!isAdmin || busy || !view.connected || !Stage.isAutoRevealed(game)) return;
+  if (!isAdmin || busy || revealInFlight || !view?.connected || game?.phase !== 'drawing') return;
   const now = store.now();
-  if (now < revealingUntil) return;
-  revealingUntil = now + 3000;
-  const duration = gameDuration(game);
+  if (game.id === revealRetry.id && now < revealRetry.at) return;
+  const instant = isSelfRevealing(game), duration = gameDuration(game);
+  if (instant ? Rounds.elapsed(game, now) < duration : now < Rounds.revealDeadline(game, duration)) return;
+  revealInFlight = true;
+  revealRetry = { id: game.id, at: now + 3000 };
   try {
-    // 그사이 중단했거나 다른 관리자 화면이 먼저 공개했으면 이유가 돌아온다. 알릴 필요는 없다.
-    await store.mutate(show => show.game?.id === game.id ? Rounds.reveal(show, store.now(), duration, true) : '이미 끝난 추첨입니다.');
+    await store.mutate(show => {
+      const current = show.game;
+      if (current?.id !== game.id || current.phase !== 'drawing') return '이미 끝난 추첨입니다.';
+      const at = store.now(), currentDuration = gameDuration(current);
+      if (!instant && at < Rounds.revealDeadline(current, currentDuration)) return '공개 시간이 연장되었습니다.';
+      return Rounds.reveal(show, at, currentDuration, instant);
+    });
   } catch (error) {
     toast(explainError(error));
+  } finally {
+    revealInFlight = false;
   }
 }
 
@@ -434,12 +451,20 @@ function renderControls() {
   $('draw').disabled = locked || isPicking;
   $('addPersonForm').hidden = !canEdit;
   $('addPersonForm').querySelector('button').disabled = locked;
-  $('reveal').hidden = phase !== 'drawing' || GAMES[game.type]?.autoReveal === true;   // 판마다 다르면 미리 티 나지 않게 늘 보여 준다
-  $('reveal').disabled = locked || phase !== 'drawing' || !Stage.isFinished(game);
-  // 저절로 공개되지 않는 게임은 누를 때가 되면 게임 화면 왼쪽 위에서 알려 준다.
-  const isCalling = !$('reveal').disabled && !Stage.isAutoRevealed(game);
-  if (isCalling && $('revealCall').hidden) Sfx.play('call');
-  $('revealCall').hidden = !isCalling;
+  const duration = phase === 'drawing' ? gameDuration(game) : 0, now = store.now();
+  const isFinished = phase === 'drawing' && Rounds.elapsed(game, now) >= duration;
+  const showReveal = isFinished && !isSelfRevealing(game);
+  const revealCall = $('revealCall');
+  if (showReveal) {
+    const left = Math.max(0, Math.min(Rounds.REVEAL_WAIT_MS, Rounds.revealDeadline(game, duration) - now));
+    $('reveal').style.setProperty('--reveal-fill', left / Rounds.REVEAL_WAIT_MS * 100 + '%');
+    const seconds = `${Math.ceil(left / 1000)}초`;
+    if ($('revealSeconds').textContent !== seconds) $('revealSeconds').textContent = seconds;
+    $('reveal').disabled = locked;
+    $('extendReveal').disabled = locked || left === 0;
+    if (revealCall.hidden && connected && left > 0) Sfx.play('call');
+  }
+  revealCall.hidden = !showReveal;
   $('next').hidden = phase !== 'revealed';
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
@@ -449,7 +474,7 @@ function renderControls() {
   if (!busy) $('xmas').checked = Boolean(show.isXmas);
   $('xmas').disabled = locked;
   // 게임을 고른 뒤부터 추첨이 끝날 때까지 바꿀 수 있다.
-  $('speedArea').hidden = !(phase === 'drawing' ? !Stage.isFinished(game) : phase === 'picked' && hasPeople);
+  $('speedArea').hidden = !(phase === 'drawing' ? !isFinished : phase === 'picked' && hasPeople);
   for (const button of $('speeds').children) {
     button.setAttribute('aria-pressed', Number(button.value) === Rounds.speedOf(show));
     button.disabled = locked;
@@ -553,7 +578,8 @@ $('archiveForm').addEventListener('submit', async event => {
 $('openGift').addEventListener('click', () => save(show => Rounds.openGift(show, store.now())));
 $('recruit').addEventListener('click', recruit);
 $('draw').addEventListener('click', draw);
-for (const id of ['reveal', 'revealCall']) $(id).addEventListener('click', reveal);
+$('reveal').addEventListener('click', reveal);
+$('extendReveal').addEventListener('click', extendReveal);
 $('next').addEventListener('click', async () => {
   if (await save(show => Rounds.next(show))) store.clearReactions().catch(error => console.warn(error));   // 남아 있어도 다시 보이지는 않는다
 });

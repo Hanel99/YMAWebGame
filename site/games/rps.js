@@ -43,7 +43,7 @@ const RpsCup = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs, isHeld } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, clamp, smooth, mix } = GameKit, START_MS = INTRO_MS + GameKit.LEAD_MS;   // 대진대로 자리를 잡으면 바로 겨룬다
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { INTRO_MS, START_MS, clamp, smooth, mix } = GameKit;
     const order = rounds.length ? rounds[0].matches.flatMap(({ seats }) => seats) : [0];   // 첫 판에서 선 차례
     const TURN_MS = this.SHAKE_MS + this.SHOW_MS;
 
@@ -142,6 +142,7 @@ const RpsCup = {
             Sfx.events('knock', [this.SHAKE_MS], turnMs);
           } else if (k <= 0) Sfx.step('tick', 0);
           if (winner === undefined) return undefined;
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           const at = spots.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: wonMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
         });
@@ -154,6 +155,6 @@ GAMES.rps = {
   title: '가위바위보',
   autoReveal: (count, seed) => !RpsCup.plan(count, seed).isHeld,
   revealMs: (count, seed) => RpsCup.plan(count, seed).isHeld ? RpsCup.SHAKE_MS + RpsCup.SHOW_MS + RpsCup.CHEER_MS + 1500 : GameKit.REVEAL_MS,
-  durationMs: (count, seed) => GameKit.INTRO_MS + GameKit.LEAD_MS + RpsCup.plan(count, seed).finishMs + (RpsCup.plan(count, seed).isHeld ? 0 : GameKit.OUTRO_MS),
+  durationMs: (count, seed) => GameKit.START_MS + RpsCup.plan(count, seed).finishMs + (RpsCup.plan(count, seed).isHeld ? 0 : GameKit.OUTRO_MS),
   create: game => RpsCup.create(game)
 };

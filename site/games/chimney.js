@@ -1,6 +1,7 @@
 // 굴뚝에 선물 넣기. 산타가 던진 선물이 굴뚝에서 굴뚝으로 튀어 다닌다. 들어가는 듯하다 다시 튀어나오기도 하고, 마지막에 한 집에 쏙 들어간다.
 GAMES.chimney = Xmas.game({
   title: '굴뚝에 선물 넣기',
+  isCounted: false,
   plan: (count, random) => {
     const hops = [], total = count < 2 ? 2 : 24;
     let at = 900, seat = Math.floor(random() * count);

@@ -2,6 +2,7 @@
 // 결승 사다리의 아래쪽은 눈구름에 가려 있고, 공개하면 걷히면서 끝까지 내려간다.
 const CandyLadder = {
   GATHER_MS: 900, RUN_MS: 6500, END_MS: 1300, FINAL_MS: 8000, OPEN_MS: 3600,
+  hasQualifiers: count => count > 8,
   HIDE_AT: 0.5,     // 결승에서 구름이 가리기 시작하는 높이
   ROWS: 10,
   SHAPE: 0.92,      // 사다리 한 벌의 가로/세로 비율. 화면이 넓어도 납작해지지 않고 PC와 모바일에서 같은 모양이다
@@ -45,15 +46,17 @@ const CandyLadder = {
 GAMES.ladder = Xmas.game({
   title: '사탕 사다리',
   isHeld: true,
+  isCounted: CandyLadder.hasQualifiers,
   plan: count => {
-    const { GATHER_MS, RUN_MS, END_MS, FINAL_MS, OPEN_MS } = CandyLadder, finalAt = count > 8 ? GATHER_MS + RUN_MS + END_MS : 0;
+    const { GATHER_MS, RUN_MS, END_MS, FINAL_MS, OPEN_MS } = CandyLadder;
+    const finalAt = CandyLadder.hasQualifiers(count) ? GATHER_MS + RUN_MS + END_MS : 0;
     return { winner: 0, finalAt, finishMs: finalAt + GATHER_MS + FINAL_MS, openMs: OPEN_MS };
   },
   // 참가자 순서대로 기둥에 서므로 자리를 옮길 필요가 없다. 가로대는 당첨자와 상관없이 정해지고, 선물의 자리만 당첨자를 따른다.
   prepare: ({ plan, count, random, seatOf, winner }) => {
     const all = Array.from({ length: count }, (_, person) => seatOf(person)), best = seatOf(winner ?? 0), rounds = [];
     let seats = all;
-    if (count > 8) {
+    if (CandyLadder.hasQualifiers(count)) {
       const groups = Math.ceil(count / 7), ladders = Array.from({ length: groups }, (_, g) => {
         const group = all.filter((_, i) => Math.floor(i * groups / count) === g), lucky = group[Math.floor(random() * group.length)];
         return CandyLadder.build(group, group.includes(best) ? best : lucky, random);

@@ -248,6 +248,19 @@ const Rounds = {
   // 기본 게임을 크리스마스 분위기로 보여 줄지. 모든 화면에 함께 적용되고 다음 게임에도 이어진다.
   setXmas(show, isOn) { show.isXmas = isOn; },
 
+  REVEAL_WAIT_MS: 10000,
+
+  revealDeadline(game, durationMs) {
+    return game.revealDueAt ?? Math.ceil(this.finishAt(game, durationMs)) + this.REVEAL_WAIT_MS;
+  },
+
+  extendReveal(show, now, durationMs) {
+    const game = show.game;
+    if (game?.phase !== 'drawing' || this.elapsed(game, now) < durationMs) return '결과 공개를 기다리는 중에만 연장할 수 있습니다.';
+    if (now >= this.revealDeadline(game, durationMs)) return '자동 공개 시간이 지났습니다.';
+    game.revealDueAt = now + this.REVEAL_WAIT_MS;
+  },
+
   // isAuto: 끝나는 순간 바로 공개하는 게임. 공개한 시각을 끝난 시각으로 적어, 모든 화면의 연출이 끊기지 않고 이어지게 한다.
   reveal(show, now, durationMs, isAuto = false) {
     const game = show.game;
@@ -259,6 +272,7 @@ const Rounds = {
       at: isAuto ? Math.round(this.finishAt(game, durationMs)) : now,
       ...(more.length ? { more: more.map(({ id, name }) => ({ id, name })) } : {})
     };
+    delete game.revealDueAt;
     game.phase = 'revealed';
   },
 

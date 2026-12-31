@@ -16,66 +16,66 @@ const Lobby = {
     return busy;
   },
   MAX_SIZE: 120,    // 가장 큰 키
-  STAY_MS: 3600,    // 갈 곳을 새로 정하는 간격
+  WAYPOINT_MS: 4200, // 갈 곳을 새로 정하는 간격
   POP_MS: 450,      // 나타나는 시간
   GONE_MS: 350,     // 사라지는 시간
   PUFF_MS: 600,     // 나타나거나 사라질 때 튀는 조각이 남는 시간
 
-  // 사람마다 돌아다닐 구역을 바둑판처럼 나눈다. 캐릭터가 가장 커지는 줄 수를 고른다.
-  layout(count, w, h) {
-    let best = null;
-    for (let cols = 1; cols <= count; cols++) {
-      const rows = Math.ceil(count / cols), cellW = w / cols, cellH = h / rows;
-      const size = Math.min(this.MAX_SIZE, h * 0.32, cellH * 0.6, cellW * 0.95);
-      if (!best || size > best.size) best = { cols, rows, cellW, cellH, size };
-    }
-    return best;
+  // 인원수는 캐릭터 크기에만 영향을 준다. 모두 화면 전체를 같은 이동 범위로 쓴다.
+  field(count, w, h) {
+    const size = Math.min(this.MAX_SIZE, h * 0.22, w * 0.25, Math.sqrt(w * h / Math.max(1, count)) * 0.56);
+    const side = size * 0.74, bottom = Math.min(h * 0.22, Math.max(16, size * 0.3));
+    return { size, left: side, right: w - side, top: size * 1.6, bottom: h - bottom };
   },
 
-  // 지금 갈 곳. 사람과 시각으로만 정해서 어느 화면에서나 거의 같은 곳을 돌아다닌다.
-  // 사람이 적으면 옆 구역까지 넘나들고, 많으면 이름이 겹치지 않게 제자리 가까이에서만 움직인다.
-  goalOf(id, i, count, { cols, rows, cellW, cellH, size }, w, h, at) {
-    const seed = [...id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7);
-    const random = GameTools.random(seed + Math.floor(at / this.STAY_MS + (seed % 97) / 97) * 7919);
-    const row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols), roam = count > 16 ? 0.12 : count > 8 ? 0.4 : 0.9;
-    const x = w / 2 + (i % cols - (inRow - 1) / 2) * cellW + (random() * 2 - 1) * roam * cellW;
-    const ground = (row + 0.8) * cellH + (random() * 2 - 1) * roam * cellH * 0.6;
-    const side = Math.min(w / 2, size * 0.45);
-    return { x: Math.max(side, Math.min(w - side, x)), ground: Math.max(Math.min(size * 1.3, h * 0.8), Math.min(h - Math.min(28, cellH * 0.2), ground)) };
+  // 등장 위치와 목적지를 각각 뽑는다. 사람과 시각으로 정해 여러 화면에서 비슷하게 움직인다.
+  pointOf(seed, { left, right, top, bottom }) {
+    const random = GameTools.random(seed);
+    return { x: left + (right - left) * random(), ground: top + (bottom - top) * random() };
   },
 
   // getPeople: 지금 참가하는 사람들 [{ id, name, number: 색 번호, isMe }]. 드나들 수 있어서 그릴 때마다 새로 묻는다.
   create(getPeople, getActions = () => ({}), getConfirmedGame = () => null) {
     const walkers = new Map();
     const effects = new Map(), seen = new Map();
-    let drawnAt = null, drawnW = 0, drawnH = 0, confirmedGame = null;
+    let drawnAt = null, drawnW = 0, drawnH = 0, drawnSize = 0, confirmedGame = null;
 
     return {
       draw(ctx, w, h) {
-        const people = getPeople(), now = performance.now(), isFirst = drawnAt === null;
+        if (!w || !h) return;
+        const people = getPeople(), now = performance.now(), sharedNow = store.now(), isFirst = drawnAt === null;
         const game = getConfirmedGame(), justConfirmed = game !== null && game !== confirmedGame;
         confirmedGame = game;
         const seconds = isFirst ? 0 : Math.min(100, now - drawnAt) / 1000, isResized = w !== drawnW || h !== drawnH;
-        [drawnAt, drawnW, drawnH] = [now, w, h];
-        const floorTop = h * 0.42, floorHeight = h - floorTop;
-        const area = Lobby.layout(people.length, w, floorHeight), ids = new Set(people.map(({ id }) => id));
+        const field = Lobby.field(people.length, w, h), ids = new Set(people.map(({ id }) => id));
+        const fieldChanged = isResized || field.size !== drawnSize;
 
-        people.forEach((person, i) => {
-          const goal = Lobby.goalOf(person.id, i, people.length, area, w, floorHeight, store.now());
-          goal.ground += floorTop;
+        for (const person of people) {
           let walker = walkers.get(person.id);
           const isNew = !walker || walker.goneAt;
-          if (isNew) walkers.set(person.id, walker = { ...goal, size: area.size, bornAt: -Infinity, steps: 0, side: 1 });
+          if (isNew) {
+            const seed = [...person.id].reduce((sum, c) => (sum * 31 + c.charCodeAt(0)) >>> 0, 7);
+            const spawn = Lobby.pointOf(seed ^ (Math.floor(sharedNow / Lobby.WAYPOINT_MS) * 104729), field);
+            walkers.set(person.id, walker = { ...spawn, seed, size: field.size, bornAt: -Infinity, steps: 0, side: 1 });
+          } else if (fieldChanged) {
+            walker.x = Math.max(field.left, Math.min(field.right, walker.x * w / drawnW));
+            walker.ground = Math.max(field.top, Math.min(field.bottom, walker.ground * h / drawnH));
+          }
           if (!isFirst && (isNew || (person.isIn && (justConfirmed || walker.isIn === false)))) {
             walker.bornAt = now;
             if (isNew && !justConfirmed) Sfx.play('join');
           }
-          Object.assign(walker, person, { cellW: area.cellW });
-          walker.size += (area.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
-          const pauseAfterEscape = !isResized && walker.escapedUntil > now;
-          if (!pauseAfterEscape) Lobby.walk(walker, goal, seconds, isResized);
+          Object.assign(walker, person);
+          const leg = Math.floor(sharedNow / Lobby.WAYPOINT_MS + (walker.seed % 997) / 997);
+          if (fieldChanged || walker.leg !== leg) {
+            walker.leg = leg;
+            walker.goal = Lobby.pointOf(walker.seed + leg * 7919, field);
+          }
+          walker.size += (field.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
+          if (!isNew && !(walker.escapedUntil > now)) Lobby.walk(walker, walker.goal, seconds);
           else walker.isWalking = false;
-        });
+        }
+        [drawnAt, drawnW, drawnH, drawnSize] = [now, w, h, field.size];
         for (const [id, walker] of walkers) {
           if (!ids.has(id) && !walker.goneAt) {
             walker.goneAt = now;
@@ -87,7 +87,7 @@ const Lobby = {
         for (const [id, action] of Object.entries(getActions() || {})) {
           if (!action || action.n <= (seen.get(id) || 0)) continue;
           seen.set(id, action.n);
-          const age = Math.max(0, store.now() - action.at);
+          const age = Math.max(0, sharedNow - action.at);
           if (!(age < Lobby.ACTION_MS[action.type])) continue;
           effects.set(id, { ...action, id, at: now - age });
         }
@@ -107,13 +107,15 @@ const Lobby = {
         // 동시에 같은 사람을 고르면 먼저 시작한 동작만 보여 준다.
         for (const action of [...effects.values()].sort((a, b) => a.at - b.at || a.id.localeCompare(b.id))) {
           const actor = figures.get(action.id), target = figures.get(action.target);
-          if (!actor || actor.goneAt || occupied.has(action.id) || (action.target && (!target || target.goneAt || occupied.has(action.target)))) {
+          // 참가자와 로비 동작은 따로 도착할 수 있다. 대상이 아직 없으면 다음 프레임에서 다시 찾는다.
+          if (!actor || (action.target && !target)) continue;
+          if (actor.goneAt || occupied.has(action.id) || (target && (target.goneAt || occupied.has(action.target)))) {
             effects.delete(action.id);
             continue;
           }
           occupied.add(action.id);
           if (target) occupied.add(action.target);
-          Lobby.poseAction(action, actor, target, now - action.at, w, h);
+          Lobby.poseAction(action, actor, target, now - action.at, w);
           if (action.type === 'bonk' && actor.isEscaping) {
             action.escape = { x: actor.x, ground: actor.ground, side: actor.facing };
           }
@@ -127,11 +129,11 @@ const Lobby = {
     };
   },
 
-  walk(walker, goal, seconds, isJump) {
+  walk(walker, goal, seconds) {
     const dx = goal.x - walker.x, dy = goal.ground - walker.ground, distance = Math.hypot(dx, dy);
     const step = Math.min(distance, Math.max(walker.size * 1.1, distance * 0.8) * seconds);
-    walker.isWalking = !isJump && distance > 1.5;
-    if (isJump || distance <= step || !distance) { walker.x = goal.x; walker.ground = goal.ground; return; }
+    walker.isWalking = distance > 1.5;
+    if (distance <= step) { walker.x = goal.x; walker.ground = goal.ground; return; }
     walker.x += dx / distance * step;
     walker.ground += dy / distance * step;
     walker.steps += step / walker.size * 6;
@@ -166,7 +168,7 @@ const Lobby = {
     this.puff(ctx, x, ground - size * 0.5, size, color, now - (goneAt || bornAt));
   },
 
-  poseAction(action, actor, target, age, w, h) {
+  poseAction(action, actor, target, age, w) {
     const clamp = value => Math.max(0, Math.min(1, value));
     const ease = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
     const mix = (from, to, p) => from + (to - from) * p;
@@ -206,7 +208,7 @@ const Lobby = {
     const gap = size * (isHandshake ? 0.66 : isBonk ? 0.8 : 1.05);
     const margin = gap / 2 + size * 0.4;
     const center = Math.max(margin, Math.min(w - margin, (actor.x + target.x) / 2));
-    const ground = Math.max(h * 0.73, (actor.ground + target.ground) / 2);
+    const ground = (actor.ground + target.ground) / 2;
     const actorX = center - side * gap / 2, targetX = center + side * gap / 2;
     const actorTogether = isBonk ? meet : together;
     actor.x = mix(actor.x, actorX, actorTogether);
@@ -314,11 +316,12 @@ const Lobby = {
   },
 
   drawName(ctx, w, walker, now) {
-    const { x, ground, size, name, isMe, cellW } = walker;
+    const { x, ground, size, name, isMe } = walker;
     // 닉네임은 되도록 다 보여 주고, 너무 작아질 때만 줄인다.
-    const max = Math.max(10, Math.min(18, size * 0.24)), full = (cellW - 4) / GameTools.widthOf(ctx, name), isFull = full >= Math.min(11, max);
+    const max = Math.max(10, Math.min(18, size * 0.24)), labelW = Math.min(w - 6, Math.max(52, size * 2.2));
+    const full = labelW / GameTools.widthOf(ctx, name), isFull = full >= Math.min(11, max);
     ctx.globalAlpha = Math.min(1, this.scaleOf(walker, now)) * (walker.isIn === false ? 0.35 : 1);
-    GameTools.tag(ctx, name, x, ground + max * 0.85, isFull ? Math.min(max, full) : Math.min(max, Math.max(8, (cellW - 4) / 5.6)), w, isFull);
+    GameTools.tag(ctx, name, x, ground + max * 0.85, isFull ? Math.min(max, full) : Math.min(max, Math.max(8, labelW / 5.6)), w, isFull);
     if (isMe) this.drawMark(ctx, x, ground - size * (1.1 + GameTools.hatRoom * 1.4), Math.max(5, size * 0.08));
     ctx.globalAlpha = 1;
   },

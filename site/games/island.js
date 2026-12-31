@@ -6,7 +6,7 @@
 GAMES.island = {
   title: '무너지는 땅',
   MOVE_MS: 1500,
-  START_MS: 2000,   // 자리를 잡고 땅이 흔들리기 시작하는 때
+  get START_MS() { return this.MOVE_MS + GameTools.COUNTDOWN_MS; },
   CUT_MS: 4500,
   FINAL_MS: 2300,
   revealMs: 3200,
@@ -215,6 +215,7 @@ GAMES.island = {
         const head = hero ? GameTools.hero(ctx, { left: 0, top: 0, width: w, height: h },
           { name: participants[winner].name, color: GameTools.personColor(winner), from: { x: hero.x, ground: hero.y, size: hero.size }, zoom, ms: joyMs }) : undefined;
         ctx.restore();
+        if (winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - MOVE_MS);
         return head;
       }
     };

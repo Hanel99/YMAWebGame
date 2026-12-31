@@ -61,7 +61,7 @@ const BombPass = {
 
   create({ participants, winner, seed }) {
     const count = participants.length, plan = this.plan(count, seed), { rounds, finishMs } = plan;
-    const personAt = GameKit.seat(count, seed, winner, plan.winner), { clamp, smooth, mix } = GameKit, START_MS = GameKit.LEAD_MS;
+    const personAt = GameKit.seat(count, seed, winner, plan.winner), { clamp, smooth, mix } = GameKit, START_MS = GameTools.COUNTDOWN_MS;
     const inOrder = list => [...list].sort((a, b) => personAt[a] - personAt[b]);   // 남은 사람끼리는 늘 참가자 순서로 둘러선다
 
     return {
@@ -181,6 +181,7 @@ const BombPass = {
             GameKit.pop(ctx, w, h * 0.5, '펑!', big * (isLast ? 2.4 : 1.7), boomMs, isLast ? 1000 : 700);
           }
           if (winner === undefined) return undefined;
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed);
           const at = list.find(({ person }) => person === winner);
           return GameKit.finale(ctx, w, h, { ms: isHeld ? Math.min(boomMs - 1000, 500) : t - finishMs, isRevealed, revealedMs: outMs, name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y, size: at.size } });
         });
@@ -193,6 +194,6 @@ GAMES.bomb = {
   title: '폭탄 돌리기',
   autoReveal: count => count < 2,   // 혼자면 터질 폭탄이 없다
   revealMs: count => count < 2 ? GameKit.REVEAL_MS : BombPass.FUSE_MS + BombPass.SMOKE_MS + 1300,
-  durationMs: (count, seed) => GameKit.LEAD_MS + BombPass.plan(count, seed).finishMs + (count < 2 ? GameKit.OUTRO_MS : 0),
+  durationMs: (count, seed) => GameTools.COUNTDOWN_MS + BombPass.plan(count, seed).finishMs + (count < 2 ? GameKit.OUTRO_MS : 0),
   create: game => BombPass.create(game)
 };

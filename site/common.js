@@ -194,7 +194,7 @@ const LobbyUI = {
       const type = button.dataset.lobbyAction;
       let target = '';
       if (button.hasAttribute('data-targeted')) {
-        const available = view.online.filter(person => person.id !== store.me && !busy.has(person.id));
+        const available = Stage.lobbyPeople().filter(person => person.id !== store.me && !busy.has(person.id));
         if (!available.length) return;
         target = available[Math.floor(Math.random() * available.length)].id;
       }

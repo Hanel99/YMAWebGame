@@ -236,9 +236,15 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .controls { display: grid; gap: 14px; }
 /* 결과를 공개할 때라는 알림. 게임 화면 왼쪽 위 모서리에 걸치고, 스크롤해도 화면 안에 남는다 */
 .reveal-call { position: sticky; z-index: 2; top: 30px; bottom: 40px; height: 0; margin: 0 0 -24px 12px; }
-.reveal-call button { position: absolute; top: -24px; left: 0; min-height: 40px; padding: 0 16px; border: 2px solid var(--ink); background: var(--gold); white-space: nowrap; box-shadow: 0 4px 14px #1d2b3a55; animation: reveal-call 1s ease-in-out infinite; }
-.reveal-call button:hover:not(:disabled) { background: #ffd36b; }
-@keyframes reveal-call { 50% { transform: translateY(-4px); box-shadow: 0 0 0 7px #f4b94270; } }
+.reveal-actions { position: absolute; top: -24px; left: 0; display: flex; gap: 6px; }
+.reveal-actions button { min-height: 40px; padding: 0 12px; border: 2px solid var(--ink); white-space: nowrap; box-shadow: 0 4px 14px #1d2b3a55; }
+.reveal-actions button.reveal-result {
+  background: linear-gradient(180deg, #fff1a7, var(--gold) 62%, #e8a324) left / var(--reveal-fill, 100%) 100% no-repeat #fff9eb;
+  transition: background-size .2s linear;
+  animation: reveal-call 1.2s ease-in-out infinite;
+}
+.reveal-result span { display: inline-block; min-width: 3ch; margin-left: 2px; font-variant-numeric: tabular-nums; }
+@keyframes reveal-call { 50% { box-shadow: 0 3px 16px #f4b942bb; } }
 /* 게임 테스트 */
 .test-buttons, .test-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .test-pair { gap: 12px 8px; align-items: end; }
@@ -304,13 +310,11 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .field-label { font-weight: 700; font-size: 14px; }
 .edit-winners { display: grid; gap: 6px; }
 
-/* 게임 화면 중앙의 참가 확인과 확정 명단 */
+/* 게임 화면의 참가 확인과 확정 명단 */
 .stage-field > :is(.entry, #participantArea) {
   position: absolute;
   z-index: 1;
-  top: 50%;
   left: 50%;
-  transform: translate(-50%, -50%);
   width: min(360px, calc(100% - 16px));
   padding: 10px 12px;
   border: 1px solid #ffffffb3;
@@ -319,6 +323,7 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
   color: var(--ink);
   box-shadow: 0 6px 24px #102e2a55;
 }
+.stage-field > .entry { top: 50%; transform: translate(-50%, -50%); }
 .entry-heading { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 10px; margin-bottom: 6px; }
 .entry h2 { margin: 0; font-size: 16px; }
 .entry-status { font-size: 12px; font-weight: 700; color: var(--muted); }
@@ -331,12 +336,21 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .entry-time .hint { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
 .bar { flex: 1; height: 6px; border-radius: 4px; background: #d6dfe6; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--red); }
-.stage-field > #participantArea { display: flex; flex-direction: column; max-height: min(75%, 240px); }
-.stage-field #participantCount { margin-bottom: 6px; font-size: 15px; }
-.stage-field #participants { justify-content: center; padding: 2px; overscroll-behavior: contain; }
+.stage-field > #participantArea {
+  top: 6px;
+  transform: translateX(-50%);
+  display: flex;
+  flex-direction: column;
+  width: max-content;
+  max-width: min(360px, calc(100% - 16px));
+  max-height: min(45%, 140px);
+  padding: 6px 10px;
+}
+.stage-field #participantCount { margin-bottom: 4px; font-size: 15px; }
+.stage-field #participants { justify-content: center; min-height: 0; padding: 2px; overscroll-behavior: contain; }
 .stage-field #participants li { align-items: center; padding: 3px 8px; font-size: 14px; }
 .stage-field #participants .remove:not([hidden]) { margin-right: -4px; }
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .participants .new, .chat-form.speaking, .reveal-call button { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer, .reveal-actions button.reveal-result { transition: none; } .participants .new, .chat-form.speaking, .reveal-actions button.reveal-result { animation: none; } }

@@ -43,7 +43,6 @@
           <button id="pickGame" type="button">게임 선정</button>
           <button id="openGift" type="button" class="primary">선물 공개</button>
           <button id="recruit" type="button">참가자 모집</button>
-          <button id="reveal" type="button" class="primary">공개하기</button>
           <button id="next" type="button" class="primary">다음 라운드</button>
           <button id="abort" type="button">중단</button>
         </div>
@@ -53,7 +52,12 @@
           <div id="speeds" class="tabs speeds" role="group" aria-labelledby="speedLabel"></div>
         </div>
       </section>
-      <div class="reveal-call" role="status"><button id="revealCall" type="button" hidden>👉 여기를 눌러 결과를 공개하세요</button></div>
+      <div id="revealCall" class="reveal-call" hidden>
+        <div class="reveal-actions" role="group" aria-label="결과 공개">
+          <button id="reveal" class="reveal-result" type="button">결과 보기 <span id="revealSeconds"></span></button>
+          <button id="extendReveal" type="button" title="남은 시간을 다시 10초로 설정">시간 연장</button>
+        </div>
+      </div>
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <div id="stageField" class="stage-field">

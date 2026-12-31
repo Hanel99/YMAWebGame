@@ -9,14 +9,16 @@ const Xmas = {
 
   // 참가자는 처음 선 자리에서 그대로 시작한다. 자리에 따라 승부가 달라지는 게임만 isMoved로 자리를 옮긴다.
   //   isMoved: 참가자 순서로 서 있다가 제 자리로 간다(s.move가 0에서 1이 된다). 아니면 s.move는 늘 1이다
-  //   isCounted: 다 같이 출발해 겨루는 게임. 3 2 1 Start!를 보여 준다
+  //   isCounted: 게임을 시작하기 전에 3 2 1 Start!를 보여 준다. 기본으로 켜져 있고, 인원수를 받는 함수를 넣어도 된다
   //   isRing: 둥글게 도는 게임. 이웃한 순서를 지키려고 자리를 섞지 않고 돌려서 맞춘다
   //   prepare({ plan, count, random, personOf, seatOf, winner }): 누가 어느 자리인지 알아야 정할 수 있는 것을 plan에 더한다.
   //     시작하기 전(winner가 없을 때)에도 불리므로, 그때 보이는 것은 winner에 따라 달라지지 않아야 한다
   // isMulti: 당첨자가 여럿일 수 있는 게임. plan이 셋째 값으로 뽑는 사람 수(goal)를 받고, 이긴 자리들을 winners로 돌려준다. isMoved에는 goal을 받는 함수를 넣어도 된다
   // isHeld: 마지막에 공개를 기다리는 게임. 혼자면 겨룰 상대가 없어 기다리지 않는다
-  game({ title, isHeld = false, isMoved = false, isCounted = false, isRing = false, isMulti = false, prepare, plan, draw }) {
-    const hasMove = goal => typeof isMoved === 'function' ? isMoved(goal) : isMoved, startMs = goal => (hasMove(goal) ? GameKit.INTRO_MS : 0) + (isCounted ? GameTools.COUNTDOWN_MS : GameKit.LEAD_MS);
+  game({ title, isHeld = false, isMoved = false, isCounted = true, isRing = false, isMulti = false, prepare, plan, draw }) {
+    const hasMove = goal => typeof isMoved === 'function' ? isMoved(goal) : isMoved;
+    const hasCountdown = count => typeof isCounted === 'function' ? isCounted(count) : isCounted;
+    const startMs = (count, goal) => (hasMove(goal) ? GameKit.INTRO_MS : 0) + (hasCountdown(count) ? GameTools.COUNTDOWN_MS : GameKit.LEAD_MS);
     const planOf = GameKit.memo((count, seed, goal = 1) => {
       const made = { openMs: 0, ...plan(count, GameTools.random(seed), goal) };
       return count < 2 || !isHeld ? { ...made, finishMs: made.finishMs + made.openMs, openMs: 0 } : made;
@@ -27,10 +29,11 @@ const Xmas = {
       isMulti,
       autoReveal: isHeld ? count => count < 2 : true,
       revealMs: (count, seed, goal) => { const { openMs } = planOf(count, seed, goal); return openMs ? openMs + 1500 : GameKit.REVEAL_MS; },
-      durationMs: (count, seed, goal) => { const { finishMs, openMs } = planOf(count, seed, goal); return startMs(goal) + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
+      durationMs: (count, seed, goal) => { const { finishMs, openMs } = planOf(count, seed, goal); return startMs(count, goal) + finishMs + (openMs ? 0 : GameKit.OUTRO_MS); },
       create: game => {
         const { participants, winner, seed } = game, winners = GameTools.winnersOf(game), goal = GameTools.goalOf(game), isMoving = hasMove(goal);
-        const count = participants.length, base = planOf(count, seed, goal), { finishMs, openMs } = base, START_MS = startMs(goal);
+        const count = participants.length, base = planOf(count, seed, goal), { finishMs, openMs } = base;
+        const showCountdown = hasCountdown(count), START_MS = startMs(count, goal);
         const personAt = goal > 1 ? isRing ? GameKit.swapIn(count, winners, base.winners) : GameKit.seat(count, seed, winners, base.winners) : !isRing ? GameKit.seat(count, seed, winner, base.winner) : participants.map((_, seat) => (seat + (winner === undefined ? 0 : winner - base.winner + count)) % count);
         const personOf = seat => personAt[seat], inOrder = seats => [...seats].sort((a, b) => personAt[a] - personAt[b]);
         const made = prepare ? { ...base, ...prepare({ plan: base, count, random: GameTools.random(seed ^ 0x6a09e667), personOf, seatOf: person => personAt.indexOf(person), winner }) } : base;
@@ -82,7 +85,7 @@ const Xmas = {
               draw(s);
               ctx.restore();
               ctx.globalAlpha = 1;
-              if (isCounted && winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - (isMoving ? GameKit.INTRO_MS : 0));
+              if (showCountdown && winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, elapsed - (isMoving ? GameKit.INTRO_MS : 0));
               if (winner === undefined) return undefined;
               return GameKit.finale(ctx, w, h, {
                 ms: openMs ? (outMs > 0 ? 300 : 0) : t - finishMs, isRevealed, revealedMs: outMs,

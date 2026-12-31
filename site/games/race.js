@@ -2,7 +2,7 @@
 // 공개하면 가림막이 걷히고, 1등이 가운데로 나오며 좋아한다. 당첨자가 여럿이면 모두 결승선에 닿아 있다.
 GAMES.race = {
   title: '달리기',
-  durationMs: 17000,
+  durationMs: 17000 + GameTools.COUNTDOWN_MS,
   revealMs: 2200,
   isMulti: true,
 
@@ -25,7 +25,8 @@ GAMES.race = {
       sum + size * (Math.sin(2 * Math.PI * k * p + phase) - Math.sin(phase)) / (2 * Math.PI * k), p);
 
     return {
-      draw(ctx, w, h, elapsed, isRevealed, revealedMs) {
+      draw(ctx, w, h, time, isRevealed, revealedMs) {
+        const elapsed = Math.max(0, time - GameTools.COUNTDOWN_MS);
         const p = Math.min(1, elapsed / RUN_MS);
         const clamp = v => Math.max(0, Math.min(1, v));
         const opened = isRevealed ? clamp(revealedMs / 500) : 0;                    // 가림막이 걷힌 정도
@@ -75,6 +76,7 @@ GAMES.race = {
           GameTools.text(ctx, '?', (curtain + w) / 2, h / 2, Math.min(64, w * 0.14), '#a9cdc8');
           ctx.restore();
         }
+        if (winner !== undefined) GameTools.countdown(ctx, 0, 0, w, h, time);
         if (heroes.length) return GameTools.heroes(ctx, { left: 0, top: 0, width: w, height: h }, { people: heroes, zoom, ms: revealedMs - 1000 });
       }
     };
