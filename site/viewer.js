@@ -13,6 +13,7 @@ function showGate(isOpen) {
   $('drawer').hidden = isOpen;
   $('nameArea').hidden = isOpen;
   $('logout').hidden = !myName;
+  if (isOpen) Ceremony.close();
 }
 
 function render() {
@@ -22,6 +23,7 @@ function render() {
   LobbyUI.render(view.show.game);
   WinnerTabs.renderPeople();
   const rounds = Rounds.sorted(view.show);
+  $('viewCeremony').hidden = !view.show.ceremonyAt || !Rounds.isComplete(view.show);
   $('winnerCount').textContent = winnerSummary(rounds);
   $('drawerCount').textContent = rounds.reduce((sum, round) => sum + Rounds.winnersOf(round).length, 0);
   // 아직 뽑지 않은 경품은 미리 알 수 없게 당첨된 라운드만 보여 준다.
@@ -40,6 +42,7 @@ function setDrawer(isOpen) {
 }
 const isDrawerOpen = () => document.body.classList.contains('drawer-open');
 $('drawerTab').addEventListener('click', () => setDrawer(!isDrawerOpen()));
+$('viewCeremony').addEventListener('click', () => Ceremony.open(false));
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape' && isDrawerOpen()) setDrawer(false);
 });
@@ -79,6 +82,7 @@ boot(async () => {
   if (!savedName() || await enter(savedName())) showGate(true);
 }, render);
 WinnerTabs.start();
+Ceremony.start();
 LobbyUI.start();
 Stage.start();
 EntryPopup.start();

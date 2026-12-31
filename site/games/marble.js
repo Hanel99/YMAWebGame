@@ -181,7 +181,7 @@ const MarbleRun = {
     const marbles = Array.from({ length: count }, (_, i) => {
       const row = Math.floor(i / cols), inRow = Math.min(cols, count - row * cols);
       const x = WIDTH / 2 + (i % cols - (inRow - 1) / 2) * r * 2.6, y = START_Y - r - row * r * 2.4;
-      return { id: i, x, y, px: x, py: y, vx: (random() - 0.5) * 3, vy: 0, best: y, idle: 0, kicks: 0, springs: 0, ghost: 0, rank: 0 };
+      return { id: i, x, y, px: x, py: y, vx: (random() - 0.5) * 3, vy: 0, best: y, stallY: y, idle: 0, kicks: 0, springs: 0, rank: 0 };
     });
     // 회전은 매번 같은 각도만큼 돌리는 곱셈으로 계산한다.
     const spinners = course.spinners.map(s => {
@@ -190,12 +190,18 @@ const MarbleRun = {
     });
 
     // 높이 1칸마다 닿을 수 있는 장애물을 모아 둔다.
-    const rows = Array.from({ length: Math.ceil(course.floor) + 2 }, () => ({ walls: [], pegs: [], spinners: [], springs: [] }));
+    const rows = Array.from({ length: Math.ceil(course.floor) + 2 }, () => ({ walls: [], pegs: [], spinners: [], springs: [], barriers: [] }));
     const register = (kind, item, top, bottom) => {
       for (let i = Math.max(0, Math.floor(top - 0.6)); i <= Math.min(rows.length - 1, Math.floor(bottom + 0.6)); i++) rows[i][kind].push(item);
     };
-    for (const w of course.walls) register('walls', w, w.y1, w.y2);
-    for (const s of course.springs) register('springs', s, Math.min(s.y1, s.y2), Math.max(s.y1, s.y2));
+    for (const [kind, items] of [['walls', course.walls], ['springs', course.springs]]) {
+      for (const item of items) {
+        const { x1, y1, x2, y2 } = item, dx = x2 - x1, dy = y2 - y1, length = Math.sqrt(dx * dx + dy * dy);
+        const top = Math.min(y1, y2), bottom = Math.max(y1, y2);
+        register(kind, item, top, bottom);
+        register('barriers', { x1, y1, length, tx: dx / length, ty: dy / length }, top, bottom);
+      }
+    }
     for (const p of course.pegs) register('pegs', p, p.y - p.radius, p.y + p.radius);
     for (const s of spinners) register('spinners', s, s.y - s.arm, s.y + s.arm);
 
@@ -244,6 +250,34 @@ const MarbleRun = {
       }
     }
 
+    // 구슬끼리 겹친 것을 밀어낸 뒤에도 한 프레임에 벽의 반대편으로 건너갈 수 없다.
+    function stopAtBarrier(m) {
+      const dx = m.x - m.px, dy = m.y - m.py;
+      const first = clamp(Math.floor(Math.min(m.py, m.y)), 0, rows.length - 1);
+      const last = clamp(Math.floor(Math.max(m.py, m.y)), first, rows.length - 1);
+      let stop = 1, nx = 0, ny = 0;
+      for (let row = first; row <= last && stop > 0; row++) {
+        for (const { x1, y1, length, tx, ty } of rows[row].barriers) {
+          const from = (m.py - y1) * tx - (m.px - x1) * ty;
+          const change = dy * tx - dx * ty;
+          if (!change || from * (from + change) > 0) continue;
+          const cross = -from / change;
+          const along = (m.px + dx * cross - x1) * tx + (m.py + dy * cross - y1) * ty;
+          if (along < 0 || along > length) continue;
+          const contact = Math.max(0, (Math.abs(from) - r - THICK) / Math.abs(change));
+          if (contact >= stop) continue;
+          stop = contact;
+          const side = change > 0 ? -1 : 1;
+          nx = -ty * side; ny = tx * side;
+        }
+      }
+      if (stop === 1) return;
+      m.x = m.px + stop * dx;
+      m.y = m.py + stop * dy;
+      const hit = m.vx * nx + m.vy * ny;
+      if (hit < 0) { m.vx -= nx * hit * 1.3; m.vy -= ny * hit * 1.3; }
+    }
+
     sim.step = () => {
       sim.time += STEP;
       for (const s of spinners) {
@@ -265,13 +299,15 @@ const MarbleRun = {
         m.x += m.vx * STEP;
         m.y += m.vy * STEP;
         if (isDone) continue;
-        // 어딘가에 걸려 내려가지 못하면 튕겨 주고, 그래도 안 되면 잠깐 통과시킨다.
-        if (m.y > m.best + 0.2) { m.best = m.y; m.idle = 0; m.kicks = 0; m.springs = 0; } else m.idle += STEP;
+        // 걸린 구슬은 벽 충돌을 유지한 채 위와 옆으로 튕겨 다른 경로를 찾게 한다.
+        if (m.y > m.best + 0.2) { m.best = m.y; m.kicks = 0; m.springs = 0; }
+        if (Math.abs(m.y - m.stallY) > 0.4) { m.stallY = m.y; m.idle = 0; }
+        else m.idle += STEP;
         if (m.idle > 1.8) {
-          m.idle = 0.6;
-          m.vx = (random() - 0.5) * 9;
-          m.vy = -1 - random() * 3;
-          if (++m.kicks >= 4) { m.ghost = 0.35; m.kicks = 0; m.vy = 3; }
+          m.idle = 0;
+          const boost = Math.min(m.kicks++, 3);
+          m.vx = (random() < 0.5 ? -1 : 1) * (3 + random() * 2.2 + boost * 0.7);
+          m.vy = -1.8 - random() * 2.2 - boost;
         }
       }
       for (let i = 0; i < count; i++) {
@@ -292,11 +328,11 @@ const MarbleRun = {
         }
       }
       for (const m of marbles) {
-        if (m.ghost > 0) m.ghost -= STEP;
-        else collide(m);
+        collide(m);
         if (m.x < r) { m.x = r; if (m.vx < 0) m.vx *= -0.5; }
         if (m.x > WIDTH - r) { m.x = WIDTH - r; if (m.vx > 0) m.vx *= -0.5; }
         if (m.y > course.floor - r) { m.y = course.floor - r; if (m.vy > 0) m.vy *= -0.4; }
+        stopAtBarrier(m);
       }
       // 같은 순간에 들어오면 더 멀리 간 구슬이 앞선다.
       const arrived = marbles.filter(m => !m.rank && m.y > course.finish).sort((a, b) => b.y - a.y || a.id - b.id);

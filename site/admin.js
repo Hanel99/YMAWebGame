@@ -465,7 +465,10 @@ function renderControls() {
     if (revealCall.hidden && connected && left > 0) Sfx.play('call');
   }
   revealCall.hidden = !showReveal;
-  $('next').hidden = phase !== 'revealed';
+  const isComplete = Rounds.isComplete(show);
+  $('showCeremony').hidden = !isComplete;
+  $('showCeremony').disabled = locked;
+  $('next').hidden = phase !== 'revealed' || isComplete;
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
   $('abort').disabled = locked;
@@ -531,6 +534,7 @@ async function logout(message = '') {
   $('gateError').textContent = message;
   $('gate').hidden = false;
   $('content').hidden = $('logout').hidden = true;
+  Ceremony.close();
   try {
     await store.logout();
   } catch (error) {
@@ -580,6 +584,10 @@ $('recruit').addEventListener('click', recruit);
 $('draw').addEventListener('click', draw);
 $('reveal').addEventListener('click', reveal);
 $('extendReveal').addEventListener('click', extendReveal);
+$('showCeremony').addEventListener('click', () => save(show => {
+  if (Stage.isRevealing(show.game, show.rounds)) return '마지막 당첨자 공개가 끝난 뒤 시상식을 시작할 수 있습니다.';
+  return Rounds.showCeremony(show, store.now());
+}));
 $('next').addEventListener('click', async () => {
   if (await save(show => Rounds.next(show))) store.clearReactions().catch(error => console.warn(error));   // 남아 있어도 다시 보이지는 않는다
 });
@@ -620,6 +628,7 @@ boot(async () => {
   if (!sessionStorage.getItem(SESSION_KEY) || !await store.isAdmin() || await enter($('name').value)) $('gate').hidden = false;
 }, render);
 WinnerTabs.start();
+Ceremony.start();
 RoundEditor.start();
 RoundDrag.start();
 Stage.start();

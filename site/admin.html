@@ -44,6 +44,7 @@
           <button id="openGift" type="button" class="primary">선물 공개</button>
           <button id="recruit" type="button">참가자 모집</button>
           <button id="next" type="button" class="primary">다음 라운드</button>
+          <button id="showCeremony" type="button" class="primary" hidden>전체 결과 보기</button>
           <button id="abort" type="button">중단</button>
         </div>
         <label class="check"><input id="xmas" type="checkbox"><span>크리스마스 분위기 <span class="hint">기본 게임에 눈, 산타 모자, 선물 상자를 더합니다. 모든 화면에 함께 적용됩니다</span></span></label>
@@ -178,6 +179,23 @@
         <button id="editCancel" type="button">취소</button>
       </div>
     </form>
+  </dialog>
+  <dialog id="ceremonyDialog" class="ceremony" aria-labelledby="ceremonyTitle">
+    <div class="ceremony-screen">
+      <div class="ceremony-header">
+        <div>
+          <h2 id="ceremonyTitle" tabindex="-1" autofocus>시상식</h2>
+          <p id="ceremonySummary"></p>
+        </div>
+        <div class="ceremony-actions">
+          <button id="ceremonyList" type="button">전체 목록</button>
+          <button id="ceremonyClose" type="button">닫기</button>
+        </div>
+      </div>
+      <div id="ceremonyViewport" class="ceremony-viewport" tabindex="0" aria-label="라운드별 상품과 당첨자">
+        <ol id="ceremonyRounds" class="ceremony-rounds"></ol>
+      </div>
+    </div>
   </dialog>
   <p id="toast" class="toast" role="alert"></p>
 

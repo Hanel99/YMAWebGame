@@ -129,6 +129,76 @@ const WinnerTabs = {
   }
 };
 
+const Ceremony = {
+  seenAt: null,
+  listKey: '',
+  frame: null,
+
+  start() {
+    $('ceremonyList').addEventListener('click', () => this.showList());
+    $('ceremonyClose').addEventListener('click', () => this.close());
+    $('ceremonyDialog').addEventListener('close', () => {
+      if (!$('ceremonyDialog').open) cancelAnimationFrame(this.frame);
+    });
+  },
+
+  render(show) {
+    if (!show.ceremonyAt || !Rounds.isComplete(show)) {
+      this.seenAt = null;
+      this.close();
+      return;
+    }
+    const rounds = Rounds.sorted(show).map(round => ({
+      no: round.no, prize: prizeWithProvider(round), winners: Rounds.winnersOf(round).map(({ name }) => name)
+    }));
+    const key = JSON.stringify(rounds);
+    if (this.listKey !== key) {
+      this.listKey = key;
+      const count = rounds.reduce((total, round) => total + round.winners.length, 0);
+      $('ceremonySummary').textContent = `${rounds.length}개 라운드 · 당첨 ${count}건`;
+      $('ceremonyRounds').replaceChildren(...rounds.map(({ no, prize, winners }) =>
+        make('li', 'ceremony-round', make('p', 'ceremony-no', `${no}라운드`), make('h3', '', prize),
+          make('ul', 'ceremony-winners', ...winners.map(name => make('li', '', name))))));
+    }
+    if (this.seenAt === show.ceremonyAt) return;
+    this.seenAt = show.ceremonyAt;
+    this.open();
+  },
+
+  open(roll = true) {
+    const dialog = $('ceremonyDialog'), viewport = $('ceremonyViewport');
+    if (!dialog.open) dialog.showModal();
+    this.showList();
+    if (!roll || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
+    viewport.classList.add('is-rolling');
+    $('ceremonyList').hidden = false;
+    let last = null, position = 0;
+    const advance = now => {
+      if (!dialog.open) return;
+      if (last !== null) position += Math.min(50, now - last) * 0.06;
+      last = now;
+      viewport.scrollTop = position;
+      if (position >= viewport.scrollHeight - viewport.clientHeight) this.showList();
+      else this.frame = requestAnimationFrame(advance);
+    };
+    this.frame = requestAnimationFrame(advance);
+  },
+
+  showList() {
+    cancelAnimationFrame(this.frame);
+    const viewport = $('ceremonyViewport'), button = $('ceremonyList');
+    viewport.classList.remove('is-rolling');
+    viewport.scrollTop = 0;
+    if (document.activeElement === button) viewport.focus();
+    button.hidden = true;
+  },
+
+  close() {
+    const dialog = $('ceremonyDialog');
+    if (dialog.open) dialog.close();
+  }
+};
+
 // ---------- 사람마다 정해 둔 색 ----------
 // 관리자 화면이 아직 색을 정해 주지 않은 사람은 ID로 임시 색을 만든다.
 function colorNumber(id) {
@@ -259,6 +329,7 @@ const Stage = {
 
     Speech.render();
     Chat.render();
+    Ceremony.render(show);
     this.draw();
   },
 
@@ -398,7 +469,7 @@ const Stage = {
   isRevealing(game, rounds) { return this.revealLeft(game, rounds) > 0; },
 
   draw() {
-    if (!view || !myName) return;
+    if (!view || !myName || $('ceremonyDialog')?.open) return;
     const game = view.show.game;
     this.updateScene(game);
     if (!this.scene) return;

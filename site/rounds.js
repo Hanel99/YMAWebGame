@@ -1,5 +1,5 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, count, openedAt, winner } }, currentId, game, speed, colors }
+// show = { rounds: { id: { no, provider, prize, count, openedAt, winner } }, currentId, game, speed, colors, ceremonyAt }
 // count: 뽑는 사람 수(없으면 1). winner = { id, name, total, at, more }: 여럿이면 첫 당첨자 말고 나머지는 more([{ id, name }])에 있다. winnersOf로 읽는다.
 // openedAt: 선물을 공개한 시각. 공개해야 참가자를 모집할 수 있다. 공개 전에는 관전 화면에 경품이 글자 수만큼의 ?로 나온다. isOpened로 읽는다.
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
@@ -21,6 +21,16 @@ const Rounds = {
 
   isRunning(show) {
     return Boolean(show.game) && show.game.phase !== 'revealed';
+  },
+
+  isComplete(show) {
+    const rounds = Object.values(show.rounds);
+    return !this.isRunning(show) && rounds.length > 0 && rounds.every(round => round.winner);
+  },
+
+  showCeremony(show, now) {
+    if (!this.isComplete(show)) return '모든 라운드의 당첨자가 확정된 뒤에 공개할 수 있습니다.';
+    show.ceremonyAt = now;
   },
 
   MAX_WINNERS: 5,
@@ -57,6 +67,7 @@ const Rounds = {
 
   add(show, id, no, provider, prize, count = 1) {
     if (this.sorted(show).some(round => round.no === no)) return `${no}라운드가 이미 있습니다.`;
+    delete show.ceremonyAt;
     show.rounds[id] = { no, provider, prize, count };
     if (!show.rounds[show.currentId]) show.currentId = id;
   },
@@ -101,6 +112,7 @@ const Rounds = {
   remove(show, id) {
     if (!show.rounds[id]) return '이미 삭제된 라운드입니다.';
     delete show.rounds[id];
+    if (!Object.keys(show.rounds).length) delete show.ceremonyAt;
     if (show.game?.roundId === id) show.game = null;
     if (show.currentId === id) show.currentId = this.nextId(show);
   },
@@ -290,6 +302,7 @@ const Rounds = {
   // 당첨을 취소하고 그 라운드를 다시 진행할 수 있게 한다.
   cancelWinner(show, id) {
     if (!show.rounds[id]?.winner) return '취소할 당첨자가 없습니다.';
+    delete show.ceremonyAt;
     delete show.rounds[id].winner;
     delete show.rounds[id].openedAt;
     if (this.isRunning(show)) return;

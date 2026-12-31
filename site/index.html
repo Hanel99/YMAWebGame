@@ -98,6 +98,7 @@
     <div id="drawerPanel" class="drawer-panel">
       <h2>당첨자 모아보기</h2>
       <p id="winnerCount" class="hint"></p>
+      <button id="viewCeremony" type="button" class="small" hidden>전체 결과 보기</button>
         <div class="tabs">
           <button id="tabRounds" type="button">라운드별</button>
           <button id="tabPeople" type="button">사람별</button>
@@ -115,6 +116,23 @@
         </div>
     </div>
   </aside>
+  <dialog id="ceremonyDialog" class="ceremony" aria-labelledby="ceremonyTitle">
+    <div class="ceremony-screen">
+      <div class="ceremony-header">
+        <div>
+          <h2 id="ceremonyTitle" tabindex="-1" autofocus>시상식</h2>
+          <p id="ceremonySummary"></p>
+        </div>
+        <div class="ceremony-actions">
+          <button id="ceremonyList" type="button">전체 목록</button>
+          <button id="ceremonyClose" type="button">닫기</button>
+        </div>
+      </div>
+      <div id="ceremonyViewport" class="ceremony-viewport" tabindex="0" aria-label="라운드별 상품과 당첨자">
+        <ol id="ceremonyRounds" class="ceremony-rounds"></ol>
+      </div>
+    </div>
+  </dialog>
   <p id="toast" class="toast" role="alert"></p>
 
   <script src="firebase-config.js"></script>
