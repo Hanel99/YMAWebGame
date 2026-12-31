@@ -42,7 +42,11 @@ function setDrawer(isOpen) {
 }
 const isDrawerOpen = () => document.body.classList.contains('drawer-open');
 $('drawerTab').addEventListener('click', () => setDrawer(!isDrawerOpen()));
-$('viewCeremony').addEventListener('click', () => Ceremony.open(false));
+$('viewCeremony').addEventListener('click', () => {
+  setDrawer(false);
+  Ceremony.open(false);
+  $('ceremonyViewport').focus({ preventScroll: true });
+});
 window.addEventListener('keydown', event => {
   if (event.key === 'Escape' && isDrawerOpen()) setDrawer(false);
 });

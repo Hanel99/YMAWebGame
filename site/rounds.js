@@ -30,6 +30,8 @@ const Rounds = {
 
   showCeremony(show, now) {
     if (!this.isComplete(show)) return '모든 라운드의 당첨자가 확정된 뒤에 공개할 수 있습니다.';
+    show.game = null;
+    show.currentId = null;
     show.ceremonyAt = now;
     show.ceremonySpeed = 1;
   },

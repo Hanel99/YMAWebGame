@@ -27,6 +27,11 @@ function normalizeShow(raw) {
   show.rounds = show.rounds || {};
   show.currentId = show.currentId || null;
   show.game = show.game || null;
+  // 이전에 공개한 시상식도 마지막 게임 장면 대신 로비에 표시한다.
+  if (show.ceremonyAt && show.game?.phase === 'revealed') {
+    show.game = null;
+    show.currentId = null;
+  }
   if (show.game) show.game.participants = show.game.participants || [];
   return show;
 }

@@ -142,8 +142,10 @@ const Ceremony = {
   start() {
     $('ceremonyList').addEventListener('click', () => this.showList());
     $('ceremonyClose').addEventListener('click', () => this.close());
-    $('ceremonyDialog').addEventListener('close', () => {
-      if (!$('ceremonyDialog').open) cancelAnimationFrame(this.frame);
+    $('ceremony').addEventListener('keydown', event => {
+      if (event.key !== 'Escape') return;
+      event.stopPropagation();
+      this.close();
     });
     const viewport = $('ceremonyViewport');
     this.observer = new IntersectionObserver(entries => {
@@ -229,8 +231,8 @@ const Ceremony = {
   },
 
   open(roll = true) {
-    const dialog = $('ceremonyDialog'), viewport = $('ceremonyViewport');
-    if (!dialog.open) dialog.showModal();
+    const panel = $('ceremony'), viewport = $('ceremonyViewport');
+    panel.hidden = false;
     this.showList();
     if (!roll || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     viewport.classList.add('is-rolling');
@@ -238,7 +240,7 @@ const Ceremony = {
     for (const portrait of this.portraits.values()) { portrait.start = null; portrait.done = false; }
     let last = null, position = 0;
     const advance = now => {
-      if (!dialog.open) return;
+      if (panel.hidden) return;
       if (last !== null) position += Math.min(50, now - last) * 0.06 * this.speed;
       last = now;
       viewport.scrollTop = position;
@@ -267,8 +269,8 @@ const Ceremony = {
   },
 
   close() {
-    const dialog = $('ceremonyDialog');
-    if (dialog.open) dialog.close();
+    cancelAnimationFrame(this.frame);
+    $('ceremony').hidden = true;
   }
 };
 
@@ -409,7 +411,7 @@ const Stage = {
   // 선물을 공개하기 전에는 무엇인지 알려 주지 않는다.
   renderTitle(show, round) {
     const isKnown = round && this.isPrizeKnown(show, round);
-    const no = !round ? '예정된 라운드 없음' : isKnown ? `${round.no}라운드` : `${round.no}번째 선물`;
+    const no = round ? (isKnown ? `${round.no}라운드` : `${round.no}번째 선물`) : (show.ceremonyAt ? '로비' : '예정된 라운드 없음');
     const prize = !round ? '' : isKnown ? prizeWithProvider(round, prizeLabel(round)) : hiddenPrize(round);
     if ($('roundNo').textContent !== no) $('roundNo').textContent = no;
     if ($('roundPrize').textContent !== prize) $('roundPrize').textContent = prize;
@@ -511,6 +513,7 @@ const Stage = {
 
   message(show, round, entries) {
     const game = show.game;
+    if (!game && show.ceremonyAt) return '모든 라운드가 끝났습니다';
     if (!game) return round ? this.isPrizeKnown(show, round) ? '곧 참가자를 모집합니다' : this.giftMs(round) ? '선물을 공개합니다!' : '이번 선물은 무엇일까요?' : '관리자가 라운드를 준비하고 있습니다';
     const winners = GameTools.winnersOf(game).map(i => game.participants[i]), me = winners.find(({ id }) => id === store.me);
     switch (game.phase) {
@@ -542,7 +545,7 @@ const Stage = {
   isRevealing(game, rounds) { return this.revealLeft(game, rounds) > 0; },
 
   draw() {
-    if (!view || !myName || $('ceremonyDialog')?.open) return;
+    if (!view || !myName) return;
     const game = view.show.game;
     this.updateScene(game);
     if (!this.scene) return;

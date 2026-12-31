@@ -30,6 +30,23 @@
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <div id="stageField" class="stage-field">
           <canvas id="canvas" hidden></canvas>
+          <section id="ceremony" class="ceremony" aria-labelledby="ceremonyTitle" hidden>
+            <div class="ceremony-screen">
+              <div class="ceremony-header">
+                <div>
+                  <h2 id="ceremonyTitle">시상식</h2>
+                  <p id="ceremonySummary"></p>
+                </div>
+                <div class="ceremony-actions">
+                  <button id="ceremonyList" type="button">전체 목록</button>
+                  <button id="ceremonyClose" type="button">닫기</button>
+                </div>
+              </div>
+              <div id="ceremonyViewport" class="ceremony-viewport" tabindex="0" aria-label="라운드별 상품과 당첨자">
+                <ol id="ceremonyRounds" class="ceremony-rounds"></ol>
+              </div>
+            </div>
+          </section>
           <section id="entryPopup" class="entry" aria-labelledby="entryTitle" hidden>
             <div class="entry-heading">
               <h2 id="entryTitle">이번 게임에 참가할까요?</h2>
@@ -116,23 +133,6 @@
         </div>
     </div>
   </aside>
-  <dialog id="ceremonyDialog" class="ceremony" aria-labelledby="ceremonyTitle">
-    <div class="ceremony-screen">
-      <div class="ceremony-header">
-        <div>
-          <h2 id="ceremonyTitle" tabindex="-1" autofocus>시상식</h2>
-          <p id="ceremonySummary"></p>
-        </div>
-        <div class="ceremony-actions">
-          <button id="ceremonyList" type="button">전체 목록</button>
-          <button id="ceremonyClose" type="button">닫기</button>
-        </div>
-      </div>
-      <div id="ceremonyViewport" class="ceremony-viewport" tabindex="0" aria-label="라운드별 상품과 당첨자">
-        <ol id="ceremonyRounds" class="ceremony-rounds"></ol>
-      </div>
-    </div>
-  </dialog>
   <p id="toast" class="toast" role="alert"></p>
 
   <script src="firebase-config.js"></script>
