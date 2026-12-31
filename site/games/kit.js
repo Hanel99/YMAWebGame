@@ -125,25 +125,40 @@ const GameKit = {
     ctx.globalAlpha = alpha;
     GameTools.box(ctx, x, y, boxW, boxH, 8, '#0b1f1dd8');
     GameTools.name(ctx, title, x + boxW / 2, y + titleH / 2 + 1, boxW - 12, titleH, titleColor, titleSize);
-    const scoreW = Math.max(0, ...list.slice(0, count).map(({ score }) => score === undefined ? 0 : GameTools.widthOf(ctx, String(score)) * font * 0.9)), nameX = x + 33, nameW = boxW - 33 - 6 - (scoreW && scoreW + 5);
+    const podium = [
+      { fill: '#ffcf54', rankScale: 1.85, textScale: 1.15 },
+      { fill: '#d6ab55', rankScale: 1.38, textScale: 1.05 },
+      { fill: '#b59355', rankScale: 1, textScale: 1 }
+    ];
+    const rankInk = '#281d0b', nameX = x + 33, scoreRight = x + boxW - 6;
+    const scoreWidth = one => one?.score === undefined ? 0 : GameTools.widthOf(ctx, String(one.score));
+    const scoreW = Math.max(0, ...list.slice(0, count).map((one, i) => scoreWidth(one) * font * 0.9 * (podium[i]?.textScale ?? 1)));
+    const nameW = scoreRight - nameX - (scoreW && scoreW + 5);
     for (let i = 0; i < count; i++) {
       const top = y + titleH + rowH * i, cy = top + rowH / 2, one = list[i], isIn = i < goal;
-      if (one?.fill) {
+      const rank = one ? podium[i] : undefined;
+      const fill = one?.fill || rank?.fill;
+      const useDarkText = rank && !one.fill;
+      if (fill) {
         ctx.save();
-        if (one.glow) { ctx.shadowColor = '#ffe27a70'; ctx.shadowBlur = one.glow; }
-        GameTools.box(ctx, x + 3, top + 1, boxW - 6, rowH - 2, 5, one.fill);
+        if (one?.glow) { ctx.shadowColor = '#ffe27a70'; ctx.shadowBlur = one.glow; }
+        GameTools.box(ctx, x + 3, top + 1, boxW - 6, rowH - 2, 5, fill);
         ctx.restore();
       }
-      if (one?.bar > 0.03) GameTools.box(ctx, x + 4, top + rowH - 5, (boxW - 8) * Math.min(1, one.bar), 3, 1.5, one.color);
-      GameTools.text(ctx, String(i + 1), x + 12, cy, font * 0.9, isIn ? '#ffd36b' : '#a9cdc8');
+      // 점령자나 당첨자의 기존 배경은 살리고, 등수 부분에만 상위 3등 색을 쓴다.
+      if (rank && one.fill) GameTools.box(ctx, x + 4, top + 2, 18, rowH - 4, 4, rank.fill);
+      if (one?.bar > 0.03) GameTools.box(ctx, nameX, top + rowH - 4, (scoreRight - nameX) * Math.min(1, one.bar), 2, 1, one.color);
+      const rankSize = Math.min(rowH * 0.9, font * 0.9 * (rank?.rankScale ?? 1));
+      GameTools.text(ctx, String(i + 1), x + 13, cy, rankSize, rank ? rankInk : isIn ? '#ffd36b' : '#a9cdc8');
       if (!one) { GameTools.text(ctx, '-', nameX + nameW / 2, cy, font, '#6c827e'); continue; }
       GameTools.ball(ctx, x + 25, cy, Math.min(4.5, rowH * 0.2), one.color);
       // 긴 닉네임은 너무 작아지지 않게 줄여 쓴다.
+      const textSize = font * (rank?.textScale ?? 1);
       let name = one.name;
-      for (let chars = [...name]; GameTools.widthOf(ctx, name) * font * 0.75 > nameW && chars.length > 1;) { chars = chars.slice(0, -1); name = chars.join('') + '…'; }
-      const size = Math.min(font, nameW / GameTools.widthOf(ctx, name));
-      GameTools.text(ctx, name, nameX + GameTools.widthOf(ctx, name) * size / 2, cy, size, isIn ? '#ffd36b' : '#fff');
-      if (one.score !== undefined) GameTools.text(ctx, String(one.score), x + boxW - 6 - GameTools.widthOf(ctx, String(one.score)) * font * 0.45, cy, font * 0.9, isIn ? '#ffd36b' : '#cfe3ee');
+      for (let chars = [...name]; GameTools.widthOf(ctx, name) * textSize * 0.75 > nameW && chars.length > 1;) { chars = chars.slice(0, -1); name = chars.join('') + '…'; }
+      const size = Math.min(textSize, nameW / GameTools.widthOf(ctx, name));
+      GameTools.text(ctx, name, nameX + GameTools.widthOf(ctx, name) * size / 2, cy, size, useDarkText ? rankInk : isIn ? '#ffd36b' : '#fff');
+      if (one.score !== undefined) GameTools.text(ctx, String(one.score), scoreRight - scoreWidth(one) * textSize * 0.45, cy, textSize * 0.9, useDarkText ? rankInk : isIn ? '#ffd36b' : '#cfe3ee');
     }
     // 당첨권과 나머지를 가르는 선
     if (goal > 1 && goal < count) { ctx.fillStyle = '#ffd36b'; ctx.fillRect(x + 6, y + titleH + rowH * goal - 1, boxW - 12, 2); }
