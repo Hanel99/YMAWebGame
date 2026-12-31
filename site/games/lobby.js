@@ -1,8 +1,8 @@
 // 대기실. 모집할 때부터 게임을 고르기 전까지, 참가하는 사람의 캐릭터가 게임 화면에 나타나 돌아다닌다. 취소하면 사라진다.
 const Lobby = {
   MEET_MS: 1100,
-  PART_MS: 900,
   BONK_HIT_MS: 340,
+  BONK_DASH_MS: 460,
   RPS_THROW_MS: 1060,
   ACTION_MS: { fart: 1550, wave: 1750, run: 1500, rps: 4050, bonk: 2900, handshake: 3350 },
 
@@ -20,22 +20,62 @@ const Lobby = {
   POP_MS: 450,      // 나타나는 시간
   GONE_MS: 350,     // 사라지는 시간
   PUFF_MS: 600,     // 나타나거나 사라질 때 튀는 조각이 남는 시간
+  CHEER_MS: 1850,   // 공개 뒤 가장 늦게 반응하는 캐릭터까지 좋아하는 시간
 
-  // 인원수는 캐릭터 크기에만 영향을 준다. 모두 화면 전체를 같은 이동 범위로 쓴다.
+  // 가운데 위쪽은 선물 공개, 게임 선정, 참가자 명단이 쓰는 자리다.
   field(count, w, h) {
     const size = Math.min(this.MAX_SIZE, h * 0.22, w * 0.25, Math.sqrt(w * h / Math.max(1, count)) * 0.56);
-    const side = size * 0.74, bottom = Math.min(h * 0.22, Math.max(16, size * 0.3));
-    return { size, left: side, right: w - side, top: size * 1.6, bottom: h - bottom };
+    const side = size * 0.74, bottom = h - Math.min(h * 0.22, Math.max(16, size * 0.3));
+    const cover = Math.min(w * 0.34, 200);
+    return {
+      size, left: side, right: w - side, top: size * 1.6, bottom,
+      coverLeft: w / 2 - cover, coverRight: w / 2 + cover, coverGround: Math.min(bottom, h * 0.56 + size * 1.28)
+    };
+  },
+
+  groundAt(x, field) {
+    return x > field.coverLeft && x < field.coverRight ? field.coverGround : field.top;
   },
 
   // 등장 위치와 목적지를 각각 뽑는다. 사람과 시각으로 정해 여러 화면에서 비슷하게 움직인다.
-  pointOf(seed, { left, right, top, bottom }) {
-    const random = GameTools.random(seed);
-    return { x: left + (right - left) * random(), ground: top + (bottom - top) * random() };
+  pointOf(seed, field) {
+    const random = GameTools.random(seed), x = GameKit.mix(field.left, field.right, random());
+    return { x, ground: GameKit.mix(this.groundAt(x, field), field.bottom, random()) };
+  },
+
+  // 양옆 위쪽에서 다른 구역으로 갈 때는 중앙 표시 영역 아래를 돌아간다.
+  nextStep(from, goal, { coverLeft, coverRight, coverGround }) {
+    const region = x => x <= coverLeft ? -1 : x >= coverRight ? 1 : 0;
+    if (region(from.x) === region(goal.x)) return goal;
+    if (from.ground < coverGround) return { x: from.x, ground: coverGround };
+    if (goal.ground < coverGround) return { x: goal.x, ground: coverGround };
+    return goal;
+  },
+
+  horizontalBounds(x, ground, field) {
+    const above = ground < field.coverGround;
+    return {
+      left: above && x >= field.coverRight ? field.coverRight : field.left,
+      right: above && x <= field.coverLeft ? field.coverLeft : field.right
+    };
+  },
+
+  // 같은 공개라도 사람마다 타이밍과 동작을 다르게 뽑는다.
+  cheerOf({ seed, size }, at, elapsed) {
+    const random = GameTools.random(seed ^ at);
+    const delay = 90 + random() * 910, duration = 520 + random() * 320;
+    const p = (elapsed - delay) / duration;
+    if (p <= 0 || p >= 1) return null;
+    const direction = random() < 0.5 ? -1 : 1, strength = 0.65 + random() * 0.35;
+    if (random() < 0.5) {
+      const hops = random() < 0.55 ? 2 : 1;
+      return { pose: 'cheer', lift: Math.sin(p * Math.PI * hops) ** 2 * size * 0.18 * strength, tilt: direction * Math.sin(p * Math.PI) * 0.11 };
+    }
+    return { pose: 'cheer', tilt: direction * Math.sin(p * Math.PI * 4) * Math.sin(p * Math.PI) * 0.28 * strength };
   },
 
   // getPeople: 지금 참가하는 사람들 [{ id, name, number: 색 번호, isMe }]. 드나들 수 있어서 그릴 때마다 새로 묻는다.
-  create(getPeople, getActions = () => ({}), getConfirmedGame = () => null) {
+  create(getPeople, getActions = () => ({}), getConfirmedGame = () => null, getCheerAt = () => null) {
     const walkers = new Map();
     const effects = new Map(), seen = new Map();
     let drawnAt = null, drawnW = 0, drawnH = 0, drawnSize = 0, confirmedGame = null;
@@ -59,7 +99,7 @@ const Lobby = {
             walkers.set(person.id, walker = { ...spawn, seed, size: field.size, bornAt: -Infinity, steps: 0, side: 1 });
           } else if (fieldChanged) {
             walker.x = Math.max(field.left, Math.min(field.right, walker.x * w / drawnW));
-            walker.ground = Math.max(field.top, Math.min(field.bottom, walker.ground * h / drawnH));
+            walker.ground = Math.max(Lobby.groundAt(walker.x, field), Math.min(field.bottom, walker.ground * h / drawnH));
           }
           if (!isFirst && (isNew || (person.isIn && (justConfirmed || walker.isIn === false)))) {
             walker.bornAt = now;
@@ -72,8 +112,6 @@ const Lobby = {
             walker.goal = Lobby.pointOf(walker.seed + leg * 7919, field);
           }
           walker.size += (field.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
-          if (!isNew && !(walker.escapedUntil > now)) Lobby.walk(walker, walker.goal, seconds);
-          else walker.isWalking = false;
         }
         [drawnAt, drawnW, drawnH, drawnSize] = [now, w, h, field.size];
         for (const [id, walker] of walkers) {
@@ -92,12 +130,7 @@ const Lobby = {
           effects.set(id, { ...action, id, at: now - age });
         }
         for (const [id, action] of effects) {
-          if (now - action.at < Lobby.ACTION_MS[action.type]) continue;
-          effects.delete(id);
-          const walker = walkers.get(id);
-          if (walker && !walker.goneAt && !isResized && action.escape) {
-            Object.assign(walker, action.escape, { isWalking: false, escapedUntil: now + 1100 });
-          }
+          if (now - action.at >= Lobby.ACTION_MS[action.type]) effects.delete(id);
         }
 
         if (!walkers.size) GameTools.text(ctx, '아직 로비에 아무도 없어요', w / 2, h * 0.76, Math.min(20, w / 19), '#a9cdc8');
@@ -115,13 +148,30 @@ const Lobby = {
           }
           occupied.add(action.id);
           if (target) occupied.add(action.target);
-          Lobby.poseAction(action, actor, target, now - action.at, w);
-          if (action.type === 'bonk' && actor.isEscaping) {
-            action.escape = { x: actor.x, ground: actor.ground, side: actor.facing };
+          if (isResized) delete action.meeting;
+          Lobby.poseAction(action, actor, target, now - action.at, field);
+          // 연출이 끝나면 처음 위치로 튀지 않고 만난 곳이나 도망간 곳에서 걷기를 이어 간다.
+          if (target) {
+            for (const person of [actor, target]) {
+              Object.assign(walkers.get(person.id), { x: person.x, ground: person.ground, side: person.facing });
+            }
           }
           playing.push({ action, actor, target });
         }
-        const all = [...figures.values()].sort((a, b) => a.ground - b.ground);
+        const cheerAt = getCheerAt(), cheerElapsed = cheerAt === null ? -1 : sharedNow - cheerAt;
+        for (const [id, walker] of walkers) {
+          if (cheerElapsed >= 0 && cheerElapsed < Lobby.CHEER_MS && !walker.goneAt && !occupied.has(id)) {
+            const cheer = Lobby.cheerOf(walker, cheerAt, cheerElapsed);
+            if (cheer) {
+              Object.assign(figures.get(id), cheer);
+              occupied.add(id);
+            }
+          }
+          if (!walker.goneAt && !occupied.has(id) && walker.bornAt !== now) {
+            Lobby.walk(walker, Lobby.nextStep(walker, walker.goal, field), seconds);
+          } else walker.isWalking = false;
+        }
+        const all = [...walkers].map(([id, walker]) => occupied.has(id) ? figures.get(id) : walker).sort((a, b) => a.ground - b.ground);
         for (const walker of all) Lobby.drawWalker(ctx, walker, now);
         for (const walker of all) if (!walker.goneAt) Lobby.drawName(ctx, w, walker, now);
         for (const {action, actor, target} of playing) Lobby.drawAction(ctx, action, actor, target, now - action.at, w, h);
@@ -160,7 +210,7 @@ const Lobby = {
       ctx.translate(x, ground - (walker.lift || 0));
       ctx.rotate(walker.tilt || 0);
       ctx.scale(scale * (walker.facing ?? (isWalking && !isNew ? side : 1)), scale);
-      const pose = isNew ? 'cheer' : walker.pose || (isWalking ? 'run' : 'ready');
+      const pose = walker.pose || (isNew ? 'cheer' : isWalking ? 'run' : 'ready');
       GameTools.person(ctx, 0, 0, size, color, steps, pose, Math.max(1, size * 0.018), walker.arm);
       ctx.restore();
       ctx.restore();
@@ -168,10 +218,8 @@ const Lobby = {
     this.puff(ctx, x, ground - size * 0.5, size, color, now - (goneAt || bornAt));
   },
 
-  poseAction(action, actor, target, age, w) {
-    const clamp = value => Math.max(0, Math.min(1, value));
-    const ease = value => { const p = clamp(value); return p * p * (3 - 2 * p); };
-    const mix = (from, to, p) => from + (to - from) * p;
+  poseAction(action, actor, target, age, field) {
+    const { clamp, smooth, mix } = GameKit;
     const stride = age * 0.026;
     actor.pose = 'ready';
     actor.facing = actor.side;
@@ -184,14 +232,16 @@ const Lobby = {
     if (action.type === 'fart') {
       const puff = Math.sin(Math.PI * clamp(age / 760));
       actor.tilt = actor.facing * puff * 0.23;
-      actor.lift = -actor.size * 0.045 * puff;
       return;
     }
     if (action.type === 'run') {
       const p = age / this.ACTION_MS.run;
-      const range = Math.min(w * 0.28, actor.size * 1.75);
-      actor.x = Math.max(actor.size * 0.4, Math.min(w - actor.size * 0.4, actor.x + actor.side * range * Math.sin(p * Math.PI)));
-      actor.facing = p < 0.5 ? actor.side : -actor.side;
+      const { left, right } = this.horizontalBounds(actor.x, actor.ground, field);
+      const room = side => side > 0 ? right - actor.x : actor.x - left;
+      const side = room(actor.side) >= Math.min(actor.size, room(-actor.side)) ? actor.side : -actor.side;
+      const range = Math.min((field.right - field.left) * 0.28, actor.size * 1.75, room(side));
+      actor.x += side * range * Math.sin(p * Math.PI);
+      actor.facing = p < 0.5 ? side : -side;
       actor.lift = Math.abs(Math.sin(stride)) * actor.size * 0.1;
       actor.steps = stride;
       actor.pose = 'run';
@@ -200,67 +250,63 @@ const Lobby = {
     if (!target) return;
 
     const isBonk = action.type === 'bonk', isHandshake = action.type === 'handshake';
-    const approach = this.MEET_MS, end = this.ACTION_MS[action.type], exit = end - this.PART_MS;
-    const meet = ease(age / approach), part = ease((end - age) / this.PART_MS);
-    const together = meet * part;
-    const size = Math.min(actor.size, target.size);
-    const side = target.x >= actor.x ? 1 : -1;
-    const gap = size * (isHandshake ? 0.66 : isBonk ? 0.8 : 1.05);
-    const margin = gap / 2 + size * 0.4;
-    const center = Math.max(margin, Math.min(w - margin, (actor.x + target.x) / 2));
-    const ground = (actor.ground + target.ground) / 2;
-    const actorX = center - side * gap / 2, targetX = center + side * gap / 2;
-    const actorTogether = isBonk ? meet : together;
-    actor.x = mix(actor.x, actorX, actorTogether);
-    target.x = mix(target.x, targetX, together);
-    actor.ground = mix(actor.ground, ground, actorTogether);
-    target.ground = mix(target.ground, ground, together);
-    actor.size = mix(actor.size, size, isBonk ? meet * part : together);
-    target.size = mix(target.size, size, together);
+    if (!action.meeting) {
+      const size = Math.min(actor.size, target.size), side = target.x >= actor.x ? 1 : -1;
+      const gap = size * (isHandshake ? 0.66 : isBonk ? 0.8 : 1.05);
+      const center = Math.max(field.left + gap / 2, Math.min(field.right - gap / 2, (actor.x + target.x) / 2));
+      const actorX = center - side * gap / 2, targetX = center + side * gap / 2;
+      const ground = Math.max((actor.ground + target.ground) / 2, this.groundAt(actorX, field), this.groundAt(targetX, field));
+      action.meeting = { actorX, targetX, ground, size, side, actorStart: { ...actor }, targetStart: { ...target } };
+    }
+    const { actorX, targetX, ground, size, side, actorStart, targetStart } = action.meeting;
+    const meet = smooth(age / this.MEET_MS);
+    actor.x = mix(actorStart.x, actorX, meet);
+    target.x = mix(targetStart.x, targetX, meet);
+    actor.ground = mix(actorStart.ground, ground, meet);
+    target.ground = mix(targetStart.ground, ground, meet);
+    actor.size = mix(actorStart.size, size, meet);
+    target.size = mix(targetStart.size, size, meet);
     actor.facing = side;
     target.facing = -side;
     target.pose = 'ready';
-    if (age < approach || (!isBonk && age > exit)) {
+    if (age < this.MEET_MS) {
       actor.pose = target.pose = 'run';
       actor.steps = target.steps = age * 0.014;
-      if (age > exit) {
-        actor.facing = -side;
-        target.facing = side;
-      }
       return;
     }
 
-    const beat = age - approach;
+    const beat = age - this.MEET_MS;
     if (isHandshake) {
       const shake = Math.sin(beat / 65) * 0.27;
       actor.arm = target.arm = { length: 0.17, upper: 1.57 + shake, lower: 1.57 + shake };
     } else if (action.type === 'rps') {
       const pump = beat < this.RPS_THROW_MS ? Math.sin(beat / 60) * 0.58 : 0;
       actor.arm = target.arm = { length: 0.19, upper: 1.48 + pump, lower: 1.85 + pump };
-      if (beat >= this.RPS_THROW_MS) {
-        const winner = action.result === 'win' ? actor : action.result === 'lose' ? target : null;
-        if (winner) winner.lift = Math.max(0, Math.sin((beat - this.RPS_THROW_MS) / 70)) * size * 0.11;
-      }
     } else if (isBonk) {
       const hit = this.BONK_HIT_MS, recoil = beat - hit;
       if (recoil < 140) {
-        const swing = ease(beat / hit);
+        const swing = smooth(beat / hit);
         actor.arm = { length: 0.23, upper: 2.65 - swing * 1.08, lower: 2.9 - swing * 1.33 };
       }
       if (recoil >= 0) {
-        const wobble = 1 - ease(recoil / 860);
+        const wobble = 1 - smooth(recoil / 860);
         target.tilt = side * (Math.cos(recoil / 66) * 0.34 + 0.12) * wobble;
-        target.x = Math.max(size * 0.4, Math.min(w - size * 0.4, target.x + side * size * 0.35 * Math.sin(Math.PI * clamp(recoil / 1080))));
       }
       if (recoil > 140) {
-        const dash = ease((recoil - 140) / (end - approach - hit - 320));
-        const edge = side > 0 ? size * 0.4 : w - size * 0.4;
-        const distance = Math.min(Math.abs(actorX - edge), size * 2.6);
-        actor.x = actorX - side * distance * dash;
+        const dash = smooth((recoil - 140) / this.BONK_DASH_MS);
+        const { left, right } = this.horizontalBounds(actorX, ground, field), width = field.right - field.left;
+        const range = Math.min(width * 0.32, Math.max(width * 0.22, size * 3));
+        const toX = Math.max(left, Math.min(right, actorX - side * range));
+        let toGround = ground;
+        if (Math.abs(toX - actorX) < range * 0.65) {
+          const up = ground - this.groundAt(toX, field), down = field.bottom - ground;
+          toGround += down >= up ? Math.min(down, range * 0.75) : -Math.min(up, range * 0.75);
+        }
+        actor.x = mix(actorX, toX, dash);
+        actor.ground = mix(ground, toGround, dash);
         actor.facing = -side;
         actor.pose = dash < 1 ? 'run' : 'ready';
         actor.steps = stride;
-        actor.isEscaping = true;
       }
     }
   },
@@ -289,7 +335,7 @@ const Lobby = {
       ink('👋', actor.x, headY - size * 0.55);
     } else if (action.type === 'bonk' && age >= this.MEET_MS + this.BONK_HIT_MS && age < this.MEET_MS + this.BONK_HIT_MS + 370) {
       ink('💫', target.x, target.ground - target.size * 0.9);
-    } else if (action.type === 'rps' && age >= this.MEET_MS + this.RPS_THROW_MS && age < this.ACTION_MS.rps - this.PART_MS) {
+    } else if (action.type === 'rps' && age >= this.MEET_MS + this.RPS_THROW_MS) {
       const hands = { rock: '✊', paper: '✋', scissors: '✌️' };
       ink(hands[action.hand] || '✊', actor.x + actor.facing * actor.size * 0.33, actor.ground - actor.size * 0.76);
       ink(hands[action.targetHand] || '✊', target.x + target.facing * target.size * 0.33, target.ground - target.size * 0.76);

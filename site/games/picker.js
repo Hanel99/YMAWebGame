@@ -3,13 +3,17 @@ const GamePicker = {
   SPIN_MS: 5500,
   TITLE_MS: 2000,
 
+  spinDuration(candidates) {
+    return candidates.length > 1 ? this.SPIN_MS : 0;
+  },
+
   duration(candidates) {
-    return (candidates.length > 1 ? this.SPIN_MS : 0) + this.TITLE_MS;
+    return this.spinDuration(candidates) + this.TITLE_MS;
   },
 
   create({ candidates, type }) {
     const count = candidates.length;
-    const spinMs = count > 1 ? this.SPIN_MS : 0;
+    const spinMs = this.spinDuration(candidates);
     const target = Math.ceil(36 / count) * count + candidates.indexOf(type);
     let passed = null;   // 마지막으로 가운데를 지난 이름. 바뀔 때마다 소리를 낸다
     const titleOf = id => GAMES[id]?.title || id;

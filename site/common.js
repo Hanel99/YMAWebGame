@@ -318,6 +318,13 @@ const Stage = {
     return people.map(person => ({ ...person, isMe: person.id === store.me }));
   },
 
+  lobbyCheerAt(show) {
+    const { game } = show;
+    if (game?.phase === 'picked') return game.pickedAt + GamePicker.spinDuration(game.candidates);
+    const round = show.rounds[game?.roundId ?? show.currentId];
+    return round?.openedAt ? round.openedAt + Gift.BURST_MS : null;
+  },
+
   // 지금 보여 줄 장면을 고른다: 선물 상자, 대기실, 게임 선정 연출 또는 추첨 게임
   updateScene(game) {
     let key = '', create = null;
@@ -330,7 +337,7 @@ const Stage = {
       create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions, () => {
         const current = view.show.game;
         return ['ready', 'picked'].includes(current?.phase) ? current.id : null;
-      });
+      }, () => this.lobbyCheerAt(view.show));
     }
     if (key === this.key) return;
     this.key = key;
@@ -342,7 +349,7 @@ const Stage = {
   drawLobbyOverlay(ctx, width, height, game) {
     const round = this.giftRound(view.show), giftMs = this.giftMs(round);
     const showGift = round && giftMs < Gift.END_MS + 1800;
-    const showPicker = game?.phase === 'picked' && !this.isPickFinished(game);
+    const showPicker = game?.phase === 'picked';
     const key = showGift ? `gift/${view.show.currentId}` : showPicker ? `pick/${game.id}/${game.pickedAt}` : '';
     if (key !== this.overlayKey) {
       this.overlayKey = key;
