@@ -131,11 +131,12 @@ const WinnerTabs = {
 
 const Ceremony = {
   HANDOFF_MS: 540,
-  PORTRAIT_MS: 1800,
+  CHEER_MS: 2600,
   seenAt: null,
   listKey: '',
   frame: null,
   speed: 1,
+  hasReactions: false,
   portraits: new Map(),
   visible: new Set(),
 
@@ -151,12 +152,12 @@ const Ceremony = {
     this.observer = new IntersectionObserver(entries => {
       for (const { target, intersectionRatio } of entries) {
         const portrait = this.portraits.get(target);
-        if (intersectionRatio >= 0.2 && portrait) {
+        if (intersectionRatio >= 0.35 && portrait) {
           this.visible.add(target);
-          if (!viewport.classList.contains('is-rolling')) this.drawPortrait(target, portrait, this.PORTRAIT_MS);
+          if (!viewport.classList.contains('is-rolling')) this.drawPortrait(target, portrait, this.HANDOFF_MS);
         } else this.visible.delete(target);
       }
-    }, { root: viewport, threshold: 0.2 });
+    }, { root: viewport, threshold: 0.35 });
   },
 
   render(show) {
@@ -185,12 +186,12 @@ const Ceremony = {
           canvas.width = 166;
           canvas.height = 150;
           canvas.setAttribute('aria-hidden', 'true');
-          this.portraits.set(canvas, { number, variant: (index + i) % 3, delay: i * 95, start: null, done: false });
+          this.portraits.set(canvas, { number, variant: (index + i) % 3, delay: i * 95, start: null });
           return make('li', '', make('b', '', name), canvas);
         });
         return make('li', 'ceremony-round',
           make('div', 'ceremony-prize', make('p', 'ceremony-no', `${no}라운드`), make('h3', '', prize)),
-          make('div', 'ceremony-recipients', make('p', 'ceremony-recipient-label', '수령'), make('ul', 'ceremony-winners', ...recipients)));
+          make('div', 'ceremony-recipients', make('p', 'ceremony-recipient-label', '당첨자'), make('ul', 'ceremony-winners', ...recipients)));
       });
       $('ceremonyRounds').replaceChildren(...rows);
       for (const canvas of this.portraits.keys()) this.observer.observe(canvas);
@@ -205,7 +206,7 @@ const Ceremony = {
     const { smooth, clamp, mix } = GameKit;
     const x = 71, ground = 133, size = 94;
     const handoff = smooth(ms / this.HANDOFF_MS);
-    const joy = clamp((ms - this.HANDOFF_MS) / (this.PORTRAIT_MS - this.HANDOFF_MS));
+    const joy = (Math.max(0, ms - this.HANDOFF_MS) % this.CHEER_MS) / this.CHEER_MS;
     const envelope = Math.sin(joy * Math.PI);
     const jump = variant === 0 ? Math.sin(joy * Math.PI * 2) ** 2 * envelope * 0.22 : 0;
     const sway = variant === 1 ? Math.sin(joy * Math.PI * 4) * envelope * 0.23 : 0;
@@ -230,40 +231,64 @@ const Ceremony = {
     ctx.restore();
   },
 
+  drawReactions() {
+    if (!Reactions.items.length && !this.hasReactions) return;
+    const canvas = $('ceremonyReactionCanvas'), bounds = canvas.getBoundingClientRect();
+    const { width, height } = bounds, ratio = window.devicePixelRatio || 1;
+    if (!width || !height) return;
+    const pixelWidth = Math.round(width * ratio), pixelHeight = Math.round(height * ratio);
+    if (canvas.width !== pixelWidth) canvas.width = pixelWidth;
+    if (canvas.height !== pixelHeight) canvas.height = pixelHeight;
+    const ctx = canvas.getContext('2d');
+    ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+    ctx.clearRect(0, 0, width, height);
+    const heads = [...this.visible].map(portrait => {
+      const rect = portrait.getBoundingClientRect();
+      return { x: rect.left - bounds.left + rect.width * 0.43, y: rect.top - bounds.top + rect.height * 0.32 };
+    });
+    if (!heads.length) heads.push({ x: width * 0.5, y: height * 0.59 });
+    Reactions.draw(ctx, width, height, heads, this.seenAt);
+    this.hasReactions = Reactions.items.length > 0;
+  },
+
   open(roll = true) {
     const panel = $('ceremony'), viewport = $('ceremonyViewport');
+    cancelAnimationFrame(this.frame);
     panel.hidden = false;
     this.showList();
-    if (!roll || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
-    viewport.classList.add('is-rolling');
-    $('ceremonyList').hidden = false;
-    for (const portrait of this.portraits.values()) { portrait.start = null; portrait.done = false; }
+    const motion = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+    if (roll && motion) {
+      viewport.classList.add('is-rolling');
+      $('ceremonyList').hidden = false;
+    }
+    for (const portrait of this.portraits.values()) portrait.start = null;
     let last = null, position = 0;
     const advance = now => {
       if (panel.hidden) return;
-      if (last !== null) position += Math.min(50, now - last) * 0.06 * this.speed;
-      last = now;
-      viewport.scrollTop = position;
-      for (const canvas of this.visible) {
-        const portrait = this.portraits.get(canvas);
-        if (portrait.done) continue;
-        portrait.start ??= now + portrait.delay;
-        const elapsed = Math.max(0, Math.min(this.PORTRAIT_MS, now - portrait.start));
-        this.drawPortrait(canvas, portrait, elapsed);
-        portrait.done = elapsed === this.PORTRAIT_MS;
+      if (viewport.classList.contains('is-rolling')) {
+        if (last !== null) position += Math.min(50, now - last) * 0.06 * this.speed;
+        viewport.scrollTop = position;
+        if (position >= viewport.scrollHeight - viewport.clientHeight) this.showList();
       }
-      if (position >= viewport.scrollHeight - viewport.clientHeight) this.showList();
-      else this.frame = requestAnimationFrame(advance);
+      last = now;
+      if (motion) {
+        for (const canvas of this.visible) {
+          const portrait = this.portraits.get(canvas);
+          portrait.start ??= now + portrait.delay;
+          this.drawPortrait(canvas, portrait, Math.max(0, now - portrait.start));
+        }
+      }
+      this.drawReactions();
+      this.frame = requestAnimationFrame(advance);
     };
     this.frame = requestAnimationFrame(advance);
   },
 
   showList() {
-    cancelAnimationFrame(this.frame);
     const viewport = $('ceremonyViewport'), button = $('ceremonyList');
     viewport.classList.remove('is-rolling');
     viewport.scrollTop = 0;
-    for (const canvas of this.visible) this.drawPortrait(canvas, this.portraits.get(canvas), this.PORTRAIT_MS);
+    for (const canvas of this.visible) this.drawPortrait(canvas, this.portraits.get(canvas), this.HANDOFF_MS);
     if (document.activeElement === button) viewport.focus();
     button.hidden = true;
   },

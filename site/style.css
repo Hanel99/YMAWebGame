@@ -373,7 +373,7 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
   animation: ceremony-fade .28s ease-out both;
 }
 @keyframes ceremony-fade { from { opacity: 0; } }
-.ceremony-screen { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
+.ceremony-screen { position: relative; display: grid; grid-template-rows: auto minmax(0, 1fr) auto; height: 100%; }
 .ceremony-header {
   display: flex;
   align-items: center;
@@ -399,6 +399,7 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .ceremony-round { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: center; gap: clamp(10px, 4vw, 36px); padding: clamp(18px, 4vh, 32px) 0; }
 .ceremony-round + .ceremony-round { border-top: 1px solid #ffe1a836; }
 .ceremony-no, .ceremony-recipient-label { color: #ffd789; font-size: 13px; font-weight: 700; }
+.ceremony-recipient-label { text-align: center; font-size: 18px; }
 .ceremony-round h3 { margin: 6px 0 0; font-size: clamp(18px, 5vw, 32px); line-height: 1.25; }
 .ceremony-winners li {
   display: grid;
@@ -410,6 +411,10 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 }
 .ceremony-winners li + li { border-top: 1px solid #ffe1a822; }
 .ceremony-portrait { display: block; width: 100%; height: auto; background: radial-gradient(ellipse, #fcd89127, transparent 66%); }
+.ceremony-reactions { justify-self: center; width: min(100%, 430px); margin: 0; padding: 3px 6px 5px; }
+.ceremony-reactions button { min-width: 0; min-height: 29px; font-size: clamp(14px, 4vw, 19px); color: #fff8e5; border-color: #fff2cd38; background: #ffffff12; }
+.ceremony-reactions button:hover:not(:disabled) { background: #ffffff26; }
+.ceremony-reaction-canvas { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }

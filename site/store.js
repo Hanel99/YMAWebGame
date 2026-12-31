@@ -9,7 +9,7 @@
 //   watchArchives(onChange, onError) / saveArchive(id, archive)   관리자만. 행사별 최종본. null을 저장하면 삭제
 //   sendChat(name, text)       채팅. 최근 CHAT_MAX개만 남는다.  removeChat(n) / clearChat()은 관리자만
 //   saveSpeech(text, isFirst)  당첨자의 한마디. 발표 중인 게임의 당첨자만. 여럿이면 첫 당첨자인지 알려 준다
-//   sendReaction(e)            이모지 반응. 발표 중에만.  watchReactions(onChange)은 바뀔 때마다 전체를, clearReactions()은 관리자만
+//   sendReaction(e)            이모지 반응. 발표와 시상식에서 이용.  watchReactions(onChange)은 바뀔 때마다 전체를, clearReactions()은 관리자만
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
 const ROOM_PATH = 'rooms/MAIN';
