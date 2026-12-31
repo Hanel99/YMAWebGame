@@ -77,9 +77,12 @@ const Chat = {
   async send() {
     const input = $('chatText'), text = input.value.replaceAll(this.SPEECH, '').trim();
     if (!text || !myName) return;
+    const isSpeech = Speech.isOn();
+    if (isSpeech && text.length > Speech.MAX) { toast(`한마디는 ${Speech.MAX}자까지 쓸 수 있습니다.`); return; }
     if (Date.now() - this.sentAt < this.COOLDOWN_MS) { toast('조금 천천히 보내 주세요.'); return; }
     this.sentAt = Date.now();
     input.value = '';
+    if (isSpeech) { await Speech.send(text); return; }
     try {
       await store.sendChat(myName, text);
     } catch (error) {
@@ -89,47 +92,80 @@ const Chat = {
   }
 };
 
-// 당첨자의 한마디. 발표한 동안 당첨자만 쓸 수 있고, 다시 쓰면 앞의 말을 덮어쓴다. 화면에는 당첨 캐릭터의 말풍선으로 나온다.
+// 당첨자의 한마디. 발표한 동안 당첨자의 채팅 입력창이 한마디 쓰기로 바뀐다. 다시 쓰면 앞의 말을 덮어쓴다. 화면에는 당첨 캐릭터의 말풍선으로 나온다.
+// 당첨자가 원하면 ×를 눌러 보통 채팅을 쓸 수 있고, 다음 게임에서 당첨되면 다시 한마디 쓰기로 시작한다.
 // 말풍선은 진행 중인 게임 정보(game.speech)에 있어서, 관리자가 다음으로 넘어가면 함께 지워진다. 같은 말이 채팅에는 계속 남는다.
 // 당첨자가 여럿이면 첫 당첨자는 game.speech, 나머지는 game.speeches에 저마다 쓴다.
 // 쓰는 중이라는 표시도 그 자리에 특별한 글자로 남긴다. 데이터베이스 규칙이 빈 글을 막으므로 지울 때는 빈칸을 쓴다.
 const Speech = {
   TYPING: '\u200b',
   EMPTY: ' ',
+  MAX: 60,             // 데이터베이스 규칙의 글자 수와 같다
   IDLE_MS: 15000,      // 쓰다가 이만큼 멈추면 쓰는 중 표시를 거둔다
   SHOW_MS: 4500,       // 여럿이 말했으면 이만큼씩 돌아가며 보여 준다
   states: [],          // 당첨자마다 지금 저장된 값과 바뀐 때 [{ raw, changedAt }]
   isTyping: false,     // 내가 쓰는 중이라고 알렸는지
   before: '',          // 쓰기 시작하기 전에 남겨 둔 말
   idleTimer: 0,
+  offGameId: null,     // 한마디 대신 보통 채팅을 쓰기로 한 게임
 
   start() {
-    $('speechText').addEventListener('input', () => $('speechText').value.trim() ? this.startTyping() : this.stopTyping());
-    $('speechForm').addEventListener('submit', async event => {
-      event.preventDefault();
-      const input = $('speechText'), text = input.value.replaceAll(Chat.SPEECH, '').trim();
-      if (!text) return;
-      const { game, rounds } = view.show, no = rounds[game?.roundId]?.no ?? '';   // 보내는 동안 다음 라운드로 넘어가도 이 라운드의 번호를 쓴다
-      input.value = '';
-      this.isTyping = false;
-      clearTimeout(this.idleTimer);
-      try {
-        await store.saveSpeech(text, this.myIndex() <= 0);
-      } catch (error) {
-        const isOldRule = isDenied(error) && this.myIndex() > 0;   // 여러 당첨자의 말풍선을 허용하는 규칙이 아직 게시되지 않았다
-        if (!isOldRule) {
-          if (!input.value) input.value = text;
-          toast(isDenied(error) && !this.canSpeak() ? '다음 순서로 넘어가 남기지 못했습니다.' : explainError(error));
-          return;
-        }
-        toast('채팅창에만 남겼습니다. 말풍선도 나오게 하려면 관리자가 Firebase에 최신 규칙을 게시해야 합니다.');
-      }
-      try {
-        await store.sendChat(myName, Chat.speechOf(no, text));
-      } catch (error) {
-        toast('채팅창에는 남기지 못했습니다. ' + explainError(error));
-      }
+    $('chatText').addEventListener('input', () => {
+      this.renderInput();
+      if (this.isOn() && $('chatText').value.trim()) this.startTyping();
+      else this.stopTyping();
     });
+    $('speechOff').addEventListener('click', () => this.setOn(false));
+    $('speechOn').addEventListener('click', () => this.setOn(true));
+  },
+
+  isOn() { return this.canSpeak() && this.offGameId !== view.show.game.id; },
+  setOn(isOn) {
+    if (!isOn) this.stopTyping();
+    this.offGameId = isOn ? null : view.show.game?.id;
+    this.renderInput();
+    $('chatText').focus();
+  },
+
+  // 말풍선과 채팅에 함께 남긴다. 입력창은 Chat.send가 비운다.
+  async send(text) {
+    const input = $('chatText'), { game, rounds } = view.show;
+    const no = rounds[game.roundId]?.no ?? '';   // 보내는 동안 다음 라운드로 넘어가도 이 라운드의 번호를 쓴다
+    this.isTyping = false;
+    clearTimeout(this.idleTimer);
+    this.renderInput();
+    try {
+      await store.saveSpeech(text, this.myIndex() <= 0);
+    } catch (error) {
+      const isOldRule = isDenied(error) && this.myIndex() > 0;   // 여러 당첨자의 말풍선을 허용하는 규칙이 아직 게시되지 않았다
+      if (!isOldRule) {
+        if (!input.value) input.value = text;
+        this.renderInput();
+        toast(isDenied(error) && !this.canSpeak() ? '다음 순서로 넘어가 한마디로 남기지 못했습니다. 다시 보내면 일반 채팅으로 나갑니다.' : explainError(error));
+        return;
+      }
+      toast('채팅창에만 남겼습니다. 말풍선도 나오게 하려면 관리자가 Firebase에 최신 규칙을 게시해야 합니다.');
+    }
+    try {
+      await store.sendChat(myName, Chat.speechOf(no, text));
+    } catch (error) {
+      toast('채팅창에는 남기지 못했습니다. ' + explainError(error));
+    }
+  },
+
+  // 채팅 입력창을 한마디 쓰기 또는 보통 채팅 모습으로 바꾼다. 쓰던 글은 그대로 둔다.
+  renderInput() {
+    const isOn = this.isOn(), input = $('chatText'), length = input.value.trim().length;
+    $('chatForm').classList.toggle('speaking', isOn);
+    $('speechBar').hidden = $('speechCount').hidden = !isOn;
+    $('speechOn').hidden = isOn || !this.canSpeak();
+    input.maxLength = isOn ? this.MAX : 100;
+    input.placeholder = isOn ? '당첨 소감을 남겨 주세요' : '메시지 입력';
+    $('speechCount').textContent = `${length}/${this.MAX}`;
+    $('speechCount').classList.toggle('over', length > this.MAX);
+    const hint = !isOn ? '' : (this.isTyping ? this.before : this.textOf(this.states[this.myIndex()])) ? '한마디를 남겼어요. 다시 쓰면 바뀝니다'
+      : '🎉 당첨! 지금 쓰는 채팅이 말풍선으로 나와요';
+    if ($('speechHint').textContent !== hint) $('speechHint').textContent = hint;   // 같은 말을 거듭 읽어 주지 않게 한다
   },
 
   // 쓰는 중 표시는 없어도 되는 것이라, 보내지 못해도 알리지 않는다.
@@ -184,8 +220,7 @@ const Speech = {
     });
     // 쓰는 도중에 관리자가 지웠거나 다음으로 넘어갔으면, 앞의 말을 되살리지 않는다.
     if (!this.states[mine]?.raw) { this.isTyping = false; this.before = ''; clearTimeout(this.idleTimer); }
-    if ($('speechForm').hidden && this.canSpeak()) $('speechText').value = '';
-    $('speechForm').hidden = !this.canSpeak();
+    this.renderInput();
     // 말풍선은 그림이라, 화면을 읽어 주는 프로그램을 위해 글로도 넣는다.
     const texts = this.texts();
     $('stageSpeech').hidden = !texts.length;

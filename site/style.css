@@ -96,8 +96,22 @@ label { font-weight: 700; font-size: 14px; }
 #chatJump { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--ink); border-color: var(--ink); color: #fff; }
 .chat .round-form { margin-bottom: 0; }
 #clearChat { padding: 0; }
-.speech-form { display: grid; gap: 8px; padding: 14px; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; }
-.speech-form .round-form { margin-bottom: 0; }
+/* 당첨자의 채팅 입력창. 노란 테두리를 두르고 윗줄에 설명을 붙인다. 채팅이 화면 밖에 있어도 알아채도록 화면 아래에 붙여 둔다. */
+.chat-form .grow { position: relative; }
+#speechOn { padding: 0; font-size: 14px; }
+.chat-form.speaking { position: fixed; z-index: 3; right: 8px; bottom: 8px; width: min(560px, calc(100vw - 16px)); overflow: hidden; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; box-shadow: 0 6px 18px #1d2b3a33; animation: speaking .7s ease-out 3; }
+.speaking .round-form { padding: 8px; }
+.speech-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; background: var(--gold); font-size: 14px; font-weight: 700; line-height: 1.35; }
+.speech-bar button { flex: none; width: 36px; min-height: 36px; padding: 0; border: 0; background: none; font-size: 22px; line-height: 1; }
+.speech-bar button:hover:not(:disabled) { background: #1d2b3a1f; }
+.speaking #chatText { padding-right: 62px; border-color: #d18f00; }
+.speaking button.dark { background: var(--gold); border-color: var(--gold); color: var(--ink); }
+.speaking button.dark:hover { background: #e5a92f; }
+.speech-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
+.speech-count.over { color: #a12616; font-weight: 700; }
+@keyframes speaking { 50% { box-shadow: 0 0 0 6px #f4b94280; } }
+body:has(.speaking) { padding-bottom: 132px; }
+body:has(.speaking) .toast { bottom: 132px; }
 #clearSpeech { justify-self: start; }
 #entryTitle:focus { outline: none; }
 
@@ -136,6 +150,7 @@ tr.current td { background: #fff4d9; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
+body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 132px; }
 body:has(> .viewer) > header { min-height: 81px; }
 body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
 body:has(> .viewer) > :is(header, .notice) { width: 100%; }
@@ -152,7 +167,8 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
   .viewer .stage { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
   .viewer .stage canvas { height: auto; min-height: 280px; flex: 1 1 0; }
   .viewer .chat-box { flex-basis: 160px; }
-  .viewer .speech-form { position: sticky; top: 0; z-index: 2; box-shadow: 0 6px 18px #1d2b3a33; }
+  .viewer .chat-form.speaking { position: sticky; z-index: 2; right: auto; bottom: 0; width: auto; box-shadow: none; }
+  body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 16px; }
 }
 /* 화면이 너무 낮지 않으면 페이지를 화면 높이에 고정해 스크롤을 없앤다. 오른쪽 내용이 넘칠 때만 오른쪽 안에서 스크롤된다. */
 @media (min-width: 900px) and (min-height: 520px) {
@@ -258,4 +274,4 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .participants .new { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer { transition: none; } .participants .new, .chat-form.speaking { animation: none; } }
