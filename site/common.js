@@ -81,6 +81,7 @@ async function boot(onReady, onRender) {
       onRender();
     };
     store.start(receive, fail);
+    store.watchReactions(all => Reactions.receive(all));
   } catch (error) {
     fail(error);
   }
@@ -351,6 +352,7 @@ const Stage = {
     const isRevealed = game?.phase === 'revealed' || this.isAutoRevealed(game);
     const head = GameTools.drawScene(this.scene, game?.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
     const heads = [head ?? []].flat();
+    if (Speech.winners().length) Reactions.draw(ctx, width, height, heads);   // 말풍선이 이모지에 가리지 않게 먼저 그린다
     GameTools.bubbles(ctx, width, height, Speech.bubbles().filter(({ index }) => heads[index]).map(({ index, text, ms }) => ({ head: heads[index], text, ms })));
   },
 

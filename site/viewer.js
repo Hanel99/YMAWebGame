@@ -83,3 +83,4 @@ EntryPopup.start();
 Chat.start();
 Speech.start();
 Sfx.start();
+Reactions.start(index => Reactions.send(index));

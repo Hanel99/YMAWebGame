@@ -9,6 +9,7 @@
 //   watchArchives(onChange, onError) / saveArchive(id, archive)   관리자만. 행사별 최종본. null을 저장하면 삭제
 //   sendChat(name, text)       채팅. 최근 CHAT_MAX개만 남는다.  removeChat(n) / clearChat()은 관리자만
 //   saveSpeech(text, isFirst)  당첨자의 한마디. 발표 중인 게임의 당첨자만. 여럿이면 첫 당첨자인지 알려 준다
+//   sendReaction(e)            이모지 반응. 발표 중에만.  watchReactions(onChange)은 바뀔 때마다 전체를, clearReactions()은 관리자만
 //   setEntry(gameId, name)     참가 응답. name이 null이면 참가하지 않음
 const FIREBASE_SDK = 'https://www.gstatic.com/firebasejs/11.10.0/';
 const ROOM_PATH = 'rooms/MAIN';
@@ -174,7 +175,13 @@ async function createFirebaseStore(config) {
     async saveSpeech(text, isFirst = true) {
       if (!connected) throw new Error('OFFLINE');
       await db.set(at(`${ROOM_PATH}/show/game/${isFirst ? 'speech' : 'speeches/' + user.uid}`), text);
-    }
+    },
+    async sendReaction(e) {
+      if (!connected) throw new Error('OFFLINE');
+      await db.set(at(`${ROOM_PATH}/reactions/${user.uid}`), { e, n: Date.now(), at: db.serverTimestamp() });
+    },
+    watchReactions(onChange) { db.onValue(at(ROOM_PATH + '/reactions'), snap => onChange(snap.val() || {}), error => console.warn(error)); },
+    clearReactions: () => db.remove(at(ROOM_PATH + '/reactions'))
   };
 }
 
@@ -182,7 +189,7 @@ const isDenied = error => /permission.?denied/i.test(`${error?.code || ''} ${err
 
 // 연습 모드: 같은 브라우저의 탭끼리만 공유한다. 탭 하나가 한 사람이고 관리자 비밀번호는 검사하지 않는다.
 function createPracticeStore() {
-  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives', chat: 'draw-chat' };
+  const KEY = { show: 'draw-show', entries: 'draw-entries', online: 'draw-online', archives: 'draw-archives', chat: 'draw-chat', reactions: 'draw-reactions' };
   const EXPIRE_MS = 90000;
   let me = sessionStorage.getItem('draw-me');
   if (!me) {
@@ -191,7 +198,7 @@ function createPracticeStore() {
   }
   const read = key => JSON.parse(localStorage.getItem(key) || '{}');
   const write = (key, value) => { localStorage.setItem(key, JSON.stringify(value)); emit(); };
-  let onChange = () => {}, onArchives = () => {}, profile = null;
+  let onChange = () => {}, onArchives = () => {}, onReactions = () => {}, profile = null;
 
   function emit() {
     onChange({
@@ -217,7 +224,7 @@ function createPracticeStore() {
     now: () => Date.now(),
     start(callback) {
       onChange = callback;
-      window.addEventListener('storage', emit);
+      window.addEventListener('storage', event => { if (event.key !== KEY.reactions) emit(); });
       window.addEventListener('pagehide', () => markOnline(false));
       window.addEventListener('pageshow', () => markOnline(true));
       setInterval(() => markOnline(true), 20000);
@@ -279,6 +286,16 @@ function createPracticeStore() {
     async saveSpeech(text, isFirst = true) {
       const show = read(KEY.show);
       if (show.game?.phase === 'revealed') write(KEY.show, { ...show, game: { ...show.game, ...(isFirst ? { speech: text } : { speeches: { ...show.game.speeches, [me]: text } }) } });
-    }
+    },
+    // 반응은 자주 오므로 화면 전체를 다시 그리는 emit을 거치지 않는다.
+    async sendReaction(e) {
+      localStorage.setItem(KEY.reactions, JSON.stringify({ ...read(KEY.reactions), [me]: { e, n: Date.now(), at: Date.now() } }));
+      onReactions(read(KEY.reactions));
+    },
+    watchReactions(callback) {
+      onReactions = callback;
+      window.addEventListener('storage', event => { if (event.key === KEY.reactions) callback(read(KEY.reactions)); });
+    },
+    clearReactions: async () => localStorage.removeItem(KEY.reactions)
   };
 }

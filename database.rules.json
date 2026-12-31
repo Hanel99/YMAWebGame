@@ -67,6 +67,17 @@
           },
           "$other": { ".validate": false }
         },
+        "reactions": {
+          ".write": "auth != null && root.child('secret/adminPin').exists() && '' + root.child('admins/' + auth.uid).val() === '' + root.child('secret/adminPin').val()",
+          "$uid": {
+            ".write": "auth != null && auth.uid === $uid && newData.exists() && root.child('rooms/MAIN/show/game/phase').val() === 'revealed'",
+            ".validate": "newData.hasChildren(['e', 'n', 'at']) && (!data.exists() || now - data.child('at').val() >= 200)",
+            "e": { ".validate": "newData.isNumber() && newData.val() >= 0 && newData.val() <= 8 && newData.val() % 1 === 0" },
+            "n": { ".validate": "newData.isNumber()" },
+            "at": { ".validate": "newData.val() === now" },
+            "$other": { ".validate": false }
+          }
+        },
         "online": {
           "$uid": {
             ".write": "auth != null && auth.uid === $uid",

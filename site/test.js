@@ -210,6 +210,7 @@ const TestPage = {
     const now = performance.now();
     if (!head || this.revealedMs < revealLength(this.game)) return;
     if (!this.readyAt) this.readyAt = now;
+    Reactions.draw(ctx, width, height, [head].flat());
     GameTools.bubbles(ctx, width, height, [head].flat().map((head, i) => {
       const { text, editedAt } = this.speeches[i], showAt = Math.max(this.readyAt + this.TYPING_MS, editedAt + 1000), isTyping = now < showAt;
       return { head, text: isTyping ? null : text.trim(), ms: now - (isTyping ? this.readyAt : showAt), isSilent: !text.trim() };
@@ -229,4 +230,5 @@ const TestPage = {
 };
 
 Sfx.start();
+Reactions.start(index => { if (TestPage.isRevealed) Reactions.add(index, TestPage.randomSeed()); });
 TestPage.start();

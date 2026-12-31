@@ -554,7 +554,9 @@ $('openGift').addEventListener('click', () => save(show => Rounds.openGift(show,
 $('recruit').addEventListener('click', recruit);
 $('draw').addEventListener('click', draw);
 for (const id of ['reveal', 'revealCall']) $(id).addEventListener('click', reveal);
-$('next').addEventListener('click', () => save(show => Rounds.next(show)));
+$('next').addEventListener('click', async () => {
+  if (await save(show => Rounds.next(show))) store.clearReactions().catch(error => console.warn(error));   // 남아 있어도 다시 보이지는 않는다
+});
 $('abort').addEventListener('click', abort);
 $('gameList').append(...gameGroups().map(([label, games]) => {
   const group = make('div', 'game-group');
@@ -599,6 +601,7 @@ EntryPopup.start();
 Chat.start();
 Speech.start();
 Sfx.start();
+Reactions.start(index => Reactions.send(index));
 $('clearChat').addEventListener('click', clearChat);
 $('clearSpeech').addEventListener('click', async () => {
   const messages = Speech.texts().flatMap(({ uid, text }) => Chat.findSpeech(uid, text));

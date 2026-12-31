@@ -154,6 +154,7 @@ const Speech = {
 
   // 채팅 입력창을 한마디 쓰기 또는 보통 채팅 모습으로 바꾼다. 쓰던 글은 그대로 둔다.
   renderInput() {
+    Reactions.render();
     const isOn = this.isOn(), input = $('chatText'), length = input.value.trim().length;
     $('chatForm').classList.toggle('speaking', isOn);
     $('speechBar').hidden = $('speechCount').hidden = !isOn;

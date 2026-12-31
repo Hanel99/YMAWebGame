@@ -54,6 +54,7 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 | `site/store.js` | Firebase 연결과 연습 모드 |
 | `site/common.js` | 진행 화면, 참가 팝업, 당첨 내역 등 공통 기능 |
 | `site/chat.js` | 채팅, 당첨자의 한마디 |
+| `site/reactions.js` | 이모지 반응. 이모지 목록은 여기 있다 |
 | `site/sound.js` | 효과음과 음량 조절. 소리 파일 없이 브라우저에서 만든다 |
 | `site/viewer.js`, `site/admin.js`, `site/test.js` | 페이지별 기능 |
 | `database.rules.json` | 데이터베이스 접근 규칙 |
