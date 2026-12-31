@@ -102,7 +102,6 @@ const Speech = {
   EMPTY: ' ',
   MAX: 60,             // 데이터베이스 규칙의 글자 수와 같다
   IDLE_MS: 15000,      // 쓰다가 이만큼 멈추면 쓰는 중 표시를 거둔다
-  SHOW_MS: 4500,       // 여럿이 말했으면 이만큼씩 돌아가며 보여 준다
   states: [],          // 당첨자마다 지금 저장된 값과 바뀐 때 [{ raw, changedAt }]
   isTyping: false,     // 내가 쓰는 중이라고 알렸는지
   before: '',          // 쓰기 시작하기 전에 남겨 둔 말
@@ -193,15 +192,10 @@ const Speech = {
   // 지금 떠 있는 말들 [{ uid, name, text }]
   texts() { return this.winners().map(({ id, name }, i) => ({ uid: id, name, text: this.textOf(this.states[i]) })).filter(({ text }) => text); },
 
-  // 말풍선에 넣을 말 [{ index: 몇 번째 당첨자, text, ms }]. text가 null이면 쓰는 중이다.
-  // 긴 말도 읽을 수 있게 말은 한 번에 하나만 크게 보여 준다. 방금 한 말이 먼저다.
+  // 말풍선에 넣을 말 [{ index: 몇 번째 당첨자, text, ms }]. text가 null이면 쓰는 중이다. 여럿이면 모두 함께 보여 준다.
   bubbles() {
-    const now = performance.now(), all = this.states.map(({ raw, changedAt }, index) => ({ index, raw, ms: now - changedAt }));
-    const writing = all.filter(({ raw }) => raw === this.TYPING).map(({ index, ms }) => ({ index, text: null, ms }));
-    const said = all.filter(({ index }) => this.textOf(this.states[index])).map(({ index, ms }) => ({ index, text: this.textOf(this.states[index]), ms }));
-    if (said.length < 2) return [...writing, ...said];
-    const latest = said.reduce((a, b) => b.ms < a.ms ? b : a), turn = said[Math.floor(now / this.SHOW_MS) % said.length];
-    return [...writing, latest.ms < this.SHOW_MS ? latest : { ...turn, ms: now % this.SHOW_MS }];
+    const now = performance.now();
+    return this.states.map((state, index) => ({ index, text: state.raw === this.TYPING ? null : this.textOf(state), ms: now - state.changedAt })).filter(({ text }) => text !== '');
   },
 
   // 공개 연출이 끝나고 다음으로 넘어가기 전까지

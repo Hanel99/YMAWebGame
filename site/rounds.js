@@ -1,6 +1,7 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, count, winner } }, currentId, game, speed, colors }
+// show = { rounds: { id: { no, provider, prize, count, openedAt, winner } }, currentId, game, speed, colors }
 // count: 뽑는 사람 수(없으면 1). winner = { id, name, total, at, more }: 여럿이면 첫 당첨자 말고 나머지는 more([{ id, name }])에 있다. winnersOf로 읽는다.
+// openedAt: 선물을 공개한 시각. 공개해야 참가자를 모집할 수 있다. 공개 전에는 관전 화면에 경품이 ???로 나온다. isOpened로 읽는다.
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
 // game.speech: 첫 당첨자의 한마디, game.speeches: { 사람ID: 나머지 당첨자의 한마디 }. 발표한 동안만 있고, 다음으로 넘어가면 game과 함께 사라진다.
 //
@@ -107,11 +108,22 @@ const Rounds = {
     show.game = null;
   },
 
+  // 이미 진행 중이거나 당첨자가 있는 라운드는 경품이 알려진 것으로 본다.
+  isOpened: (show, id) => Boolean(show.rounds[id]?.openedAt || show.rounds[id]?.winner || (id && show.game?.roundId === id)),
+
+  openGift(show, now) {
+    if (this.isRunning(show)) return '진행 중인 추첨을 먼저 끝내 주세요.';
+    if (!show.rounds[show.currentId]) return '진행할 라운드를 먼저 등록해 주세요.';
+    if (this.isOpened(show, show.currentId)) return '이미 공개한 선물입니다.';
+    show.rounds[show.currentId].openedAt = now;
+  },
+
   startRecruit(show, gameId, now) {
     if (show.game && !['ready', 'picked', 'revealed'].includes(show.game.phase)) return '이미 진행 중입니다.';
     const round = show.rounds[show.currentId];
     if (!round) return '진행할 라운드를 먼저 등록해 주세요.';
     if (round.winner) return '이미 당첨자가 있는 라운드입니다.';
+    if (!this.isOpened(show, show.currentId)) return '선물을 먼저 공개해 주세요.';
     show.game = { id: gameId, roundId: show.currentId, phase: 'recruiting', recruitEndsAt: now + this.RECRUIT_MS };
   },
 

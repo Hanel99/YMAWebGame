@@ -116,6 +116,7 @@ const GameTools = {
 
   // 한 장면을 그린다. isXmas면 기본 게임에도 눈, 산타 모자, 당첨자의 선물 상자를 더한다. (크리스마스 게임은 원래 그 모습이다)
   drawScene(scene, type, isXmas, ctx, w, h, ...rest) {
+    if (GAMES[type] && !scene.isPicker) Sfx.cue('start', rest[0]);
     this.isXmas = Boolean(isXmas) && !GAMES[type]?.isXmas;
     try {
       const head = scene.draw(ctx, w, h, ...rest);
@@ -205,7 +206,8 @@ const GameTools = {
   },
 
   // 양쪽 아래에서 터져 오르는 폭죽. ms: 터진 뒤 지난 시간
-  popper(ctx, w, h, ms) {
+  popper(ctx, w, h, ms, sound = 'win') {
+    Sfx.cue(sound, ms);
     const LAST = 2600;
     if (ms <= 0 || ms >= LAST) return;
     const random = this.random(91), t = ms / 1000;
@@ -278,6 +280,7 @@ const GameTools = {
   burst(ctx, w, h, ms, { x, y, size, burst, end, item }) {
     const clamp = v => Math.max(0, Math.min(1, v)), smooth = v => v * v * (3 - 2 * v);
     const far = Math.hypot(w, h) / 2, charge = clamp(ms / burst), isOpen = ms >= burst;
+    Sfx.cue('open', ms - burst);
     ctx.save();
     ctx.beginPath();
     ctx.rect(0, 0, w, h);
@@ -359,37 +362,96 @@ const GameTools = {
     return lines;
   },
 
-  // head: 머리 위 자리, text: 할 말(null이면 쓰는 중이라 점 세 개가 움직인다), ms: 말풍선이 바뀐 뒤 지난 시간
-  bubble(ctx, w, head, text, ms) {
-    const TAIL = 14, PAD = 14;
-    const maxW = Math.min(w - 12, 460), room = head.y - TAIL - 4;
-    let size = 24, lines = [];
-    if (text !== null) {
-      do lines = this.wrap(ctx, text, (maxW - PAD * 2) / --size); while (size > 12 && lines.length * size * 1.35 + PAD * 1.4 > room);
+  // 여러 사람의 말풍선을 겹치지 않게 한꺼번에 그린다. items: [{ head: 머리 위 자리, text: 할 말(null이면 쓰는 중이라 점 세 개가 움직인다), ms: 말풍선이 바뀐 뒤 지난 시간 }]
+  bubbles(ctx, w, h, items) {
+    if (!items.length) return;
+    // 자리는 글이나 머리 위치가 바뀔 때만 다시 정한다.
+    const key = [w, h, ...items.flatMap(({ head, text }) => [Math.round(head.x), Math.round(head.y), text ?? '\0'])].join('\n');
+    if (this.bubbleKey !== key) [this.bubbleKey, this.bubbleBoxes] = [key, this.placeBubbles(ctx, w, h, items)];
+    // 위층 말풍선의 꼬리가 아래층 말풍선 뒤로 지나가게 위층부터 그린다.
+    const order = items.map((_, i) => i).sort((a, b) => this.bubbleBoxes[b].level - this.bubbleBoxes[a].level);
+    items.forEach(({ text, ms }, i) => { if (text !== null) Sfx.cue('bubble', ms, 'bubble' + i); });
+    for (const i of order) this.drawBubble(ctx, this.bubbleBoxes[i], items[i].text, items[i].ms);
+  },
+
+  // 말풍선 자리를 정한다. 모두 옆으로 나란히 놓거나, 한 사람씩 번갈아 위아래 두 층으로 놓아 보고 글자가 가장 커지는 쪽을 고른다.
+  // 그래도 글자가 작으면 머리를 조금 가리며 내려온다.
+  placeBubbles(ctx, w, h, items) {
+    const order = items.map((_, i) => i).sort((a, b) => items[a].head.x - items[b].head.x);
+    const plans = items.length > 1 ? [() => 0, rank => rank % 2, rank => 1 - rank % 2] : [() => 0];
+    // 캐릭터는 옆 사람과의 간격만 하므로, 간격의 1/5이면 머리 윗부분만 가린다.
+    const spacing = Math.min(w, ...order.slice(1).map((i, rank) => items[i].head.x - items[order[rank]].head.x)), most = Math.min(h * 0.1, spacing * 0.2);
+    let best = null;
+    for (const cover of [0, most / 2, most]) {
+      for (const levelOf of plans) {
+        const levels = [];
+        order.forEach((i, rank) => { levels[i] = levelOf(rank); });
+        for (let size = 23; size > (best?.size ?? 0); size--) {
+          const boxes = this.fitBubbles(ctx, w, items, levels, size, cover, size <= 7);
+          if (boxes) { best = { size, boxes }; break; }
+        }
+      }
+      if (best.size >= 15) break;
     }
-    const textW = text === null ? 58 : Math.max(...lines.map(line => this.widthOf(ctx, line))) * size;
-    const boxW = Math.max(64, textW + PAD * 2), boxH = text === null ? 40 : lines.length * size * 1.35 + PAD * 1.4;
-    const x = Math.max(4, Math.min(w - boxW - 4, head.x - boxW / 2)), bottom = Math.max(boxH + 4, head.y - TAIL), y = bottom - boxH;
+    return best.boxes;
+  },
+
+  // 글자 크기가 size일 때의 말풍선들. 자리가 모자라면 null(isForced면 넘치더라도 돌려준다)
+  fitBubbles(ctx, w, items, levels, size, cover, isForced) {
+    const GAP = 3, many = items.length > 1, pad = many ? Math.min(14, size * 0.6) : 14, tail = many ? 10 : 14;
+    const boxes = items.map(({ head, text }, i) => {
+      // 같은 층의 옆 사람과는 가운데에서 나누고, 아래층은 위층의 꼬리가 지나갈 틈을 비워 둔다.
+      let left = 4, right = w - 4;
+      items.forEach((other, k) => {
+        if (k === i || levels[k] < levels[i]) return;
+        const edge = levels[k] === levels[i] ? (head.x + other.head.x) / 2 : other.head.x, gap = levels[k] === levels[i] ? GAP : 9;
+        if (other.head.x < head.x) left = Math.max(left, edge + gap);
+        else right = Math.min(right, edge - gap);
+      });
+      const room = Math.min(right - left, 460), lines = text === null ? [] : this.wrap(ctx, text, (room - pad * 2) / size);
+      const textW = text === null ? 44 : Math.max(...lines.map(line => this.widthOf(ctx, line))) * size;
+      const boxW = Math.min(room, Math.max(many ? 44 : 64, textW + pad * 2)), boxH = text === null ? (many ? 32 : 40) : lines.length * size * 1.3 + pad * 1.4;
+      return { x: Math.max(left, Math.min(right - boxW, head.x - boxW / 2)), boxW, boxH, lines, size, pad, level: levels[i], tipX: head.x, tipY: head.y + cover, isTight: textW + pad * 2 > room + 1 };
+    });
+    // 아래층이 가장 높은 것 위에 위층을 놓는다.
+    const base = Math.min(...boxes.map(box => box.tipY)) - tail, lower = boxes.filter(box => !box.level);
+    const upperBottom = base - Math.max(0, ...lower.map(box => box.boxH)) - 6;
+    for (const box of boxes) {
+      box.bottom = box.level ? upperBottom : box.tipY - tail;
+      box.y = box.bottom - box.boxH;
+    }
+    if (!isForced && boxes.some(box => box.y < 4 || box.isTight)) return null;
+    for (const box of boxes) {
+      if (box.y >= 4) continue;
+      box.y = 4;
+      box.bottom = 4 + box.boxH;
+      box.tipY = Math.max(box.tipY, box.bottom + tail);
+    }
+    return boxes;
+  },
+
+  drawBubble(ctx, { x, y, boxW, boxH, bottom, tipX, tipY, lines, size, pad }, text, ms) {
     // 머리에서 톡 튀어나온다.
     const p = Math.min(1, ms / 220), pop = p < 1 ? 0.4 + 0.6 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62) : 1;
+    const half = Math.min(10, boxW * 0.14), root = Math.max(x + half + 6, Math.min(x + boxW - half - 6, tipX));
     ctx.save();
-    ctx.translate(head.x, bottom + TAIL);
+    ctx.translate(tipX, tipY);
     ctx.scale(pop, pop);
-    ctx.translate(-head.x, -bottom - TAIL);
+    ctx.translate(-tipX, -tipY);
     ctx.beginPath();
-    ctx.roundRect(x, y, boxW, boxH, Math.min(18, boxH / 2));
-    ctx.moveTo(head.x - 10, bottom - 1);
-    ctx.lineTo(head.x + 3, bottom + TAIL);
-    ctx.lineTo(head.x + 12, bottom - 1);
+    ctx.roundRect(x, y, boxW, boxH, Math.min(18, boxH / 2, boxW / 4));
+    ctx.moveTo(root - half, bottom - 1);
+    ctx.lineTo(tipX, tipY);
+    ctx.lineTo(root + half, bottom - 1);
     ctx.lineJoin = 'round';
     ctx.lineWidth = 6;
     ctx.strokeStyle = this.INK;
     ctx.stroke();
     ctx.fillStyle = '#fff';
     ctx.fill();
-    ctx.fillRect(head.x - 9, bottom - 4, 20, 5);
+    ctx.fillRect(root - half + 1, bottom - 4, half * 2 - 2, 5);
     if (text === null) {
-      for (let i = 0; i < 3; i++) this.ball(ctx, x + boxW / 2 + (i - 1) * 17, y + boxH / 2 - Math.max(0, Math.sin(ms / 170 - i * 0.9)) * 7, 5, this.INK);
+      for (let i = 0; i < 3; i++) this.ball(ctx, x + boxW / 2 + (i - 1) * boxW * 0.25, y + boxH / 2 - Math.max(0, Math.sin(ms / 170 - i * 0.9)) * boxH * 0.17, boxH * 0.125, this.INK);
     } else {
       // 말하는 것처럼 한 글자씩 나온다. 길면 더 빨라져서 0.5초 안에 다 나온다.
       const total = lines.reduce((sum, line) => sum + [...line].length, 0);
@@ -400,7 +462,7 @@ const GameTools = {
       ctx.textBaseline = 'middle';
       lines.forEach((line, i) => {
         const chars = [...line];
-        ctx.fillText(chars.slice(0, Math.max(0, left)).join(''), x + (boxW - this.widthOf(ctx, line) * size) / 2, y + PAD * 0.7 + size * 1.35 * (i + 0.5));
+        ctx.fillText(chars.slice(0, Math.max(0, left)).join(''), x + (boxW - this.widthOf(ctx, line) * size) / 2, y + pad * 0.7 + size * 1.3 * (i + 0.5));
         left -= chars.length;
       });
     }
@@ -414,8 +476,9 @@ const GameTools = {
 
   // 글자마다 크게 나타났다가 제 크기로 줄어들며 자리를 잡는다. (left, top, w, h): 가운데를 맞출 영역, ms: 신호가 시작된 뒤 지난 시간
   countdown(ctx, left, top, w, h, ms) {
-    if (ms < 0 || ms >= this.COUNTDOWN_MS) return;
+    if (ms < 0 || ms >= this.COUNTDOWN_MS) { Sfx.countdown(-1); return; }
     const at = ms / this.COUNT_MS, index = Math.floor(at), text = this.COUNTDOWN[index];
+    if (ms > 0) Sfx.countdown(index, index === this.COUNTDOWN.length - 1);
     const p = Math.min(1, (at - index) / 0.35), pop = 1 + 0.7 * (1 - p) ** 2;
     const full = Math.min(h * 0.4, w * 0.8 / this.widthOf(ctx, text));
     ctx.globalAlpha = 0.3 + 0.7 * p;

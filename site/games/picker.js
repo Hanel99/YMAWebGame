@@ -11,10 +11,13 @@ const GamePicker = {
     const count = candidates.length;
     const spinMs = count > 1 ? this.SPIN_MS : 0;
     const target = Math.ceil(36 / count) * count + candidates.indexOf(type);
+    let passed = null;   // 마지막으로 가운데를 지난 이름. 바뀔 때마다 소리를 낸다
     const titleOf = id => GAMES[id]?.title || id;
 
     return {
+      isPicker: true,
       draw(ctx, w, h, elapsed) {
+        Sfx.cue('picked', elapsed - spinMs);
         if (elapsed >= spinMs) {
           const p = Math.min(1, (elapsed - spinMs) / 350);
           const text = `${titleOf(type)} 게임!`;
@@ -25,6 +28,8 @@ const GamePicker = {
         // 마지막 0.4초는 멈춘 채로 두어 결과를 읽을 수 있게 한다.
         const p = Math.min(1, elapsed / (spinMs - 400));
         const position = target * (1 - (1 - p) ** 4);
+        if (passed !== null && passed !== Math.round(position)) Sfx.play('tick');
+        passed = Math.round(position);
         const cardW = Math.min(190, w * 0.46), cardH = 96, gap = 12;
         const first = Math.floor(position - w / cardW), last = Math.ceil(position + w / cardW);
         for (let i = first; i <= last; i++) {

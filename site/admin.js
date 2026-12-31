@@ -416,13 +416,16 @@ function renderControls() {
   const current = show.rounds[show.currentId];
   limitGames(Rounds.countOf(show.rounds[game?.roundId]));
 
-  const step = { idle: 1, recruiting: 1, ready: hasPeople ? 2 : 1, picked: isPicking ? 2 : 3, drawing: 4, revealed: 4 }[phase];
+  const isGiftClosed = phase === 'idle' && !Rounds.isOpened(show, show.currentId), isOpening = Stage.isGiftOpening(show);
+  const step = { idle: isGiftClosed || isOpening ? 1 : 2, recruiting: 2, ready: hasPeople ? 3 : 2, picked: isPicking ? 3 : 4, drawing: 5, revealed: 5 }[phase];
   [...$('steps').children].forEach((li, i) => li.setAttribute('aria-current', i + 1 === step ? 'step' : 'false'));
 
-  $('recruit').hidden = !(phase === 'idle' || canEdit);
+  $('openGift').hidden = !isGiftClosed;
+  $('openGift').disabled = locked || !current;
+  $('recruit').hidden = !((phase === 'idle' && !isGiftClosed) || canEdit);
   $('recruit').textContent = canEdit ? '다시 모집' : '참가자 모집';
   $('recruit').className = hasPeople ? '' : 'primary';
-  $('recruit').disabled = locked || isPicking || !current || Boolean(current.winner);
+  $('recruit').disabled = locked || isPicking || isOpening || !current || Boolean(current.winner);
   $('gameArea').hidden = $('pickGame').hidden = !hasPeople;
   $('pickGame').textContent = phase === 'picked' ? '게임 다시 고르기' : '게임 선정';
   $('pickGame').className = phase === 'picked' ? '' : 'primary';
@@ -433,6 +436,10 @@ function renderControls() {
   $('addPersonForm').querySelector('button').disabled = locked;
   $('reveal').hidden = phase !== 'drawing' || GAMES[game.type]?.autoReveal === true;   // 판마다 다르면 미리 티 나지 않게 늘 보여 준다
   $('reveal').disabled = locked || phase !== 'drawing' || !Stage.isFinished(game);
+  // 저절로 공개되지 않는 게임은 누를 때가 되면 게임 화면 왼쪽 위에서 알려 준다.
+  const isCalling = !$('reveal').disabled && !Stage.isAutoRevealed(game);
+  if (isCalling && $('revealCall').hidden) Sfx.play('call');
+  $('revealCall').hidden = !isCalling;
   $('next').hidden = phase !== 'revealed';
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
@@ -543,9 +550,10 @@ $('archiveForm').addEventListener('submit', async event => {
   if (title && await saveArchive(title)) $('archiveTitle').value = '';
 });
 
+$('openGift').addEventListener('click', () => save(show => Rounds.openGift(show, store.now())));
 $('recruit').addEventListener('click', recruit);
 $('draw').addEventListener('click', draw);
-$('reveal').addEventListener('click', reveal);
+for (const id of ['reveal', 'revealCall']) $(id).addEventListener('click', reveal);
 $('next').addEventListener('click', () => save(show => Rounds.next(show)));
 $('abort').addEventListener('click', abort);
 $('gameList').append(...gameGroups().map(([label, games]) => {
@@ -590,6 +598,7 @@ Stage.start();
 EntryPopup.start();
 Chat.start();
 Speech.start();
+Sfx.start();
 $('clearChat').addEventListener('click', clearChat);
 $('clearSpeech').addEventListener('click', async () => {
   const messages = Speech.texts().flatMap(({ uid, text }) => Chat.findSpeech(uid, text));
@@ -604,5 +613,5 @@ setInterval(() => {
   closeRecruitIfDue();
   autoReveal();
   giveColorsIfNeeded();
-  if (isAdmin && ['picked', 'drawing'].includes(view?.show.game?.phase)) renderControls();
+  if (isAdmin && view && (['picked', 'drawing'].includes(view.show.game?.phase) || Stage.giftRound(view.show)?.openedAt)) renderControls();
 }, 200);

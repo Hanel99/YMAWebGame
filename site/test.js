@@ -3,8 +3,7 @@ const TestPage = {
   // 길이가 다양한 닉네임. 모자라면 번호를 붙여 다시 쓴다.
   NAMES: ['연모아', '김', '바지락왕', '열글자를꽉채운닉네임', 'Mango', '하늘', '감자튀김조아', 'WWWWWWWWWW', '두부', '산타할아버지'],
   MAX_COUNT: 50,
-  SPEAK_MS: 4500,   // 당첨자가 여럿이면 말풍선이 이만큼씩 돌아간다
-  SPEECH: '감사합니다! 잘 쓸게요',
+  SPEECHES: ['감사합니다! 잘 쓸게요', '와아악 대박!', '오늘 운이 정말 좋네요. 다들 고맙습니다', 'ㅋㅋㅋㅋㅋ', '이런 날이 오다니 믿기지 않아요'],   // 당첨자마다 처음에 넣어 두는 한마디
   TYPING_MS: 1500,  // 공개 연출이 끝난 뒤 한마디를 쓰는 척하는 시간
 
   game: null,       // 진행 화면이 쓰는 것과 같은 모양의 게임 정보
@@ -13,7 +12,7 @@ const TestPage = {
   isPlaying: false,
   isRevealed: false,
   revealedMs: 0,    // 공개한 뒤 지난 시간
-  speechAt: 0,      // 한마디를 마지막으로 고친 때
+  speeches: [],     // 당첨자마다 [{ text, editedAt: 마지막으로 고친 때 }]. 당첨자 수를 줄였다 늘려도 남는다
   readyAt: 0,       // 공개 연출이 끝난 때
   pick: null,       // 보고 있는 게임 선정 연출
   scene: null,
@@ -28,6 +27,7 @@ const TestPage = {
       group.append(...games.map(([id, game]) => new Option(game.title + (game.isMulti ? ` (당첨자 ${$('goal').options.length}명까지)` : ''), id)));
       return group;
     }));
+    $('sounds').replaceChildren(...Object.entries(Sfx.SOUNDS).map(([name, [label]]) => makeButton(label, () => Sfx.play(name), 'small')));
     this.readAddress();
     for (const id of ['game', 'count', 'goal', 'winner', 'seed']) $(id).addEventListener('change', () => this.setUp());
     for (const id of ['speed', 'xmas']) $(id).addEventListener('change', () => this.saveAddress());
@@ -40,7 +40,6 @@ const TestPage = {
       this.isPlaying = true;
     });
     $('time').addEventListener('input', () => this.seek(Number($('time').value)));
-    $('speech').addEventListener('input', () => { this.speechAt = performance.now(); this.saveAddress(); });
     $('pick').addEventListener('click', () => this.startPick());
     window.addEventListener('hashchange', () => { this.readAddress(); this.setUp(); });
     this.setUp();
@@ -50,6 +49,8 @@ const TestPage = {
   randomSeed: () => crypto.getRandomValues(new Uint32Array(1))[0],
 
   // ---------- 설정을 주소에 남기기 ----------
+  speechKey: i => 'speech' + (i ? i + 1 : ''),   // speech, speech2, speech3, ...
+
   readAddress() {
     const saved = new URLSearchParams(location.hash.slice(1));
     $('game').value = GAMES[saved.get('game')] ? saved.get('game') : Object.keys(GAMES)[0];
@@ -60,14 +61,15 @@ const TestPage = {
     $('winner').value = saved.get('winner') || '';
     if ($('winner').selectedIndex < 0) $('winner').value = '';
     $('seed').value = saved.get('seed') || this.randomSeed();
-    $('speech').value = saved.get('speech') ?? this.SPEECH;
+    this.speeches = this.SPEECHES.map((text, i) => ({ text: (saved.get(this.speechKey(i)) ?? text).slice(0, Speech.MAX), editedAt: -Infinity }));
     $('speed').value = saved.get('speed') || '1';
     $('xmas').checked = saved.get('xmas') === '1';
     if ($('speed').selectedIndex < 0) $('speed').value = '1';
   },
 
   saveAddress() {
-    const values = ['game', 'count', 'goal', 'winner', 'seed', 'speed', 'speech'].map(id => [id, $(id).value]);
+    const values = ['game', 'count', 'goal', 'winner', 'seed', 'speed'].map(id => [id, $(id).value]);
+    GameTools.winnersOf(this.game).forEach((_, i) => values.push([this.speechKey(i), this.speeches[i].text]));
     if ($('xmas').checked) values.push(['xmas', '1']);
     history.replaceState(null, '', '#' + new URLSearchParams(values));
   },
@@ -91,6 +93,22 @@ const TestPage = {
     return people;
   },
 
+  // 이번 판의 당첨자마다 한마디 입력칸을 만들고 이름을 붙인다.
+  fillSpeeches() {
+    $('speeches').replaceChildren(...GameTools.winnersOf(this.game).map((winner, i) => {
+      const input = make('input'), speech = this.speeches[i];
+      input.maxLength = Speech.MAX;
+      input.autocomplete = 'off';
+      input.value = speech.text;
+      input.addEventListener('input', () => {
+        speech.text = input.value;
+        speech.editedAt = performance.now();
+        this.saveAddress();
+      });
+      return make('label', '', makeName('span', this.game.participants[winner].name, winner), input);
+    }));
+  },
+
   setUp() {
     const participants = this.fillWinners();
     const seed = Number($('seed').value) >>> 0;
@@ -106,6 +124,7 @@ const TestPage = {
     $('goal').disabled = !isMulti;
     this.game = { type: $('game').value, participants, seed, winnerCount, winner, more };
     GameTools.setPeople(participants);
+    this.fillSpeeches();
     $('stageCount').textContent = `참가자 ${participants.length}명`;
     const { title, sceneTitle } = GAMES[this.game.type];
     $('stageTitle').textContent = sceneTitle ? `${title} (${sceneTitle(seed)})` : title;   // 장면이 여럿인 게임은 이번 판의 장면도 알려 준다
@@ -188,12 +207,13 @@ const TestPage = {
     if (this.pick) { this.pick.scene.draw(ctx, width, height, this.pick.elapsed); return; }
     const head = GameTools.drawScene(this.scene, this.game.type, $('xmas').checked, ctx, width, height, this.elapsed, this.isRevealed, this.revealedMs);
     // 실제 추첨처럼 공개 연출이 끝나면 쓰는 중 표시가 나오고, 이어서 한마디가 나온다. 고치는 동안에도 쓰는 중으로 보여 준다.
-    const text = $('speech').value.trim(), now = performance.now();
-    if (!head || !text || this.revealedMs < revealLength(this.game)) return;
+    const now = performance.now();
+    if (!head || this.revealedMs < revealLength(this.game)) return;
     if (!this.readyAt) this.readyAt = now;
-    const showAt = Math.max(this.readyAt + this.TYPING_MS, this.speechAt + 1000);
-    const heads = [head].flat();   // 여럿이면 돌아가며 말한다
-    GameTools.bubble(ctx, width, heads[Math.floor(Math.max(0, now - showAt) / this.SPEAK_MS) % heads.length], now < showAt ? null : text, now < showAt ? now - this.readyAt : now - showAt);
+    GameTools.bubbles(ctx, width, height, [head].flat().map((head, i) => {
+      const { text, editedAt } = this.speeches[i], showAt = Math.max(this.readyAt + this.TYPING_MS, editedAt + 1000), isTyping = now < showAt;
+      return { head, text: isTyping ? null : text.trim(), ms: now - (isTyping ? this.readyAt : showAt), isSilent: !text.trim() };
+    }).filter(({ isSilent }) => !isSilent));
   },
 
   showStatus() {
@@ -208,4 +228,5 @@ const TestPage = {
   }
 };
 
+Sfx.start();
 TestPage.start();

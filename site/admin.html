@@ -32,7 +32,7 @@
   <main id="content" class="columns" hidden>
     <div>
       <section class="controls">
-        <ol id="steps" class="steps"><li>참가자 모집</li><li>게임 선정</li><li>게임 시작</li><li>당첨자 발표</li></ol>
+        <ol id="steps" class="steps"><li>선물 공개</li><li>참가자 모집</li><li>게임 선정</li><li>게임 시작</li><li>당첨자 발표</li></ol>
         <fieldset id="gameArea" class="games" hidden>
           <legend>추첨 게임</legend>
           <div id="gameList"></div>
@@ -41,6 +41,7 @@
         <div class="actions">
           <button id="draw" type="button" class="primary">게임 시작</button>
           <button id="pickGame" type="button">게임 선정</button>
+          <button id="openGift" type="button" class="primary">선물 공개</button>
           <button id="recruit" type="button">참가자 모집</button>
           <button id="reveal" type="button" class="primary">공개하기</button>
           <button id="next" type="button" class="primary">다음 라운드</button>
@@ -52,6 +53,7 @@
           <div id="speeds" class="tabs speeds" role="group" aria-labelledby="speedLabel"></div>
         </div>
       </section>
+      <div class="reveal-call" role="status"><button id="revealCall" type="button" hidden>👉 여기를 눌러 결과를 공개하세요</button></div>
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <canvas id="canvas" hidden></canvas>
@@ -172,6 +174,7 @@
   <script src="firebase-config.js"></script>
   <script src="store.js"></script>
   <script src="rounds.js"></script>
+  <script src="sound.js"></script>
   <script src="games/tools.js"></script>
   <script src="games/lottery.js"></script>
   <script src="games/race.js"></script>
@@ -208,6 +211,7 @@
   <script src="games/mixes.js"></script>
   <script src="games/picker.js"></script>
   <script src="games/lobby.js"></script>
+  <script src="games/gift.js"></script>
   <script src="common.js"></script>
   <script src="chat.js"></script>
   <script src="admin.js"></script>

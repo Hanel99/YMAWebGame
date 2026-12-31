@@ -208,8 +208,7 @@ const Stage = {
     const { show, online, entries } = view;
     const game = show.game;
     const round = show.rounds[game ? game.roundId : show.currentId];
-    $('roundNo').textContent = round ? roundLabel(round) : '예정된 라운드 없음';
-    $('roundPrize').textContent = round ? prizeLabel(round) : '';
+    this.renderTitle(show, round);
     $('stageMessage').textContent = this.message(show, round, entries);
     $('onlineCount').textContent = `${online.length}명 접속 중`;
     $('onlineList').replaceChildren(...online.map(p =>
@@ -224,6 +223,20 @@ const Stage = {
     Chat.render();
     this.draw();
   },
+
+  // 선물을 공개하기 전에는 무엇인지 알려 주지 않는다.
+  renderTitle(show, round) {
+    const isKnown = round && this.isPrizeKnown(show, round);
+    const no = !round ? '예정된 라운드 없음' : isKnown ? roundLabel(round) : `${round.no}번째 선물`, prize = !round ? '' : isKnown ? prizeLabel(round) : '??? ????';
+    if ($('roundNo').textContent !== no) $('roundNo').textContent = no;
+    if ($('roundPrize').textContent !== prize) $('roundPrize').textContent = prize;
+  },
+
+  // 게임을 시작하지 않은 지금 라운드. 선물 상자를 보여 줄 때다.
+  giftRound(show) { return !show.game && show.rounds[show.currentId] && !show.rounds[show.currentId].winner ? show.rounds[show.currentId] : null; },
+  giftMs: round => round?.openedAt ? Math.max(1, store.now() - round.openedAt) : 0,   // 공개를 누른 뒤 지난 시간. 아직이면 0
+  isPrizeKnown(show, round) { return round !== this.giftRound(show) || this.giftMs(round) >= Gift.BURST_MS; },
+  isGiftOpening(show) { const ms = this.giftMs(this.giftRound(show)); return ms > 0 && ms < Gift.END_MS; },
 
   renderPeople(game) {
     const list = $('participants');
@@ -254,10 +267,13 @@ const Stage = {
     return people.map(p => ({ ...p, isMe: p.id === store.me }));
   },
 
-  // 지금 보여 줄 장면을 고른다: 대기실, 게임 선정 연출 또는 추첨 게임
+  // 지금 보여 줄 장면을 고른다: 선물 상자, 대기실, 게임 선정 연출 또는 추첨 게임
   updateScene(game) {
     let key = '', create = null;
-    if (game?.phase === 'recruiting' || (game?.phase === 'ready' && game.participants.length)) {
+    if (view && this.giftRound(view.show)) {
+      key = `gift/${view.show.currentId}`;
+      create = () => Gift.create(() => this.giftRound(view.show));
+    } else if (game?.phase === 'recruiting' || (game?.phase === 'ready' && game.participants.length)) {
       key = `lobby/${game.id}`;   // 모집이 끝나도 돌아다니던 그대로 이어진다
       create = () => Lobby.create(() => this.lobbyPeople());
     } else if (game?.phase === 'picked' && !this.isPickFinished(game)) {
@@ -277,7 +293,7 @@ const Stage = {
 
   message(show, round, entries) {
     const game = show.game;
-    if (!game) return round ? '곧 참가자를 모집합니다' : '관리자가 라운드를 준비하고 있습니다';
+    if (!game) return round ? this.isPrizeKnown(show, round) ? '곧 참가자를 모집합니다' : this.giftMs(round) ? '선물을 공개합니다!' : '이번 선물은 무엇일까요?' : '관리자가 라운드를 준비하고 있습니다';
     const winners = GameTools.winnersOf(game).map(i => game.participants[i]), me = winners.find(({ id }) => id === store.me);
     switch (game.phase) {
       case 'recruiting': return `참가자를 모집하고 있습니다. 지금까지 ${Object.keys(entries[game.id] || {}).length}명`;
@@ -320,7 +336,9 @@ const Stage = {
       canvas.height = Math.round(height * ratio);
     }
     let elapsed = 0;
-    if (this.key.startsWith('pick/')) {
+    if (this.key.startsWith('gift/')) {
+      elapsed = this.giftMs(this.giftRound(view.show));
+    } else if (this.key.startsWith('pick/')) {
       elapsed = store.now() - game.pickedAt;
     } else if (game.phase === 'drawing' || game.phase === 'revealed') {
       const duration = gameDuration(game);
@@ -330,16 +348,22 @@ const Stage = {
     const ctx = canvas.getContext('2d');
     ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
     ctx.clearRect(0, 0, width, height);
-    const isRevealed = game.phase === 'revealed' || this.isAutoRevealed(game);
-    const head = GameTools.drawScene(this.scene, game.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
+    const isRevealed = game?.phase === 'revealed' || this.isAutoRevealed(game);
+    const head = GameTools.drawScene(this.scene, game?.type, view.show.isXmas && !this.key.startsWith('pick/'), ctx, width, height, elapsed, isRevealed, isRevealed ? this.revealElapsed(game, view.show.rounds) : 0);
     const heads = [head ?? []].flat();
-    for (const { index, text, ms } of Speech.bubbles()) if (heads[index]) GameTools.bubble(ctx, width, heads[index], text, ms);
+    GameTools.bubbles(ctx, width, height, Speech.bubbles().filter(({ index }) => heads[index]).map(({ index, text, ms }) => ({ head: heads[index], text, ms })));
   },
 
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
   loop() {
-    const game = view?.show.game;
-    if (['recruiting', 'ready', 'picked', 'drawing', 'revealed'].includes(game?.phase)) {
+    const game = view?.show.game, round = view && Stage.giftRound(view.show);
+    if (round && myName) {
+      Stage.draw();
+      Stage.renderTitle(view.show, round);
+      const text = Stage.message(view.show, round, view.entries);
+      if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
+    } else if (['recruiting', 'ready', 'picked', 'drawing', 'revealed'].includes(game?.phase)) {
+      if (game.phase === 'recruiting') Sfx.cue('recruit', store.now() - game.recruitEndsAt + Rounds.RECRUIT_MS);
       Stage.draw();
       const text = Stage.message(view.show, null, view.entries);
       if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;

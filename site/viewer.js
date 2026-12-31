@@ -23,8 +23,10 @@ function render() {
   const rounds = Rounds.sorted(view.show);
   $('winnerCount').textContent = winnerSummary(rounds);
   $('drawerCount').textContent = rounds.reduce((sum, round) => sum + Rounds.winnersOf(round).length, 0);
-  $('noRounds').hidden = rounds.length > 0;
-  $('roundRows').replaceChildren(...rounds.map(round => make('tr', round.id === view.show.currentId ? 'current' : '',
+  // 아직 뽑지 않은 경품은 미리 알 수 없게 당첨된 라운드만 보여 준다.
+  const won = rounds.filter(round => round.winner);
+  $('noRounds').hidden = won.length > 0;
+  $('roundRows').replaceChildren(...won.map(round => make('tr', round.id === view.show.currentId ? 'current' : '',
     make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', prizeLabel(round)), makeWinnerCell(round))));
 }
 
@@ -80,3 +82,4 @@ Stage.start();
 EntryPopup.start();
 Chat.start();
 Speech.start();
+Sfx.start();

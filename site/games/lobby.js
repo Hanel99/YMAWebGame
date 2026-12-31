@@ -44,13 +44,17 @@ const Lobby = {
         people.forEach((person, i) => {
           const goal = Lobby.goalOf(person.id, i, people.length, area, w, h, store.now());
           let walker = walkers.get(person.id);
+          if (!isFirst && (!walker || walker.goneAt)) Sfx.play('join');
           if (!walker || walker.goneAt) walkers.set(person.id, walker = { ...goal, size: area.size, bornAt: isFirst ? -Infinity : now, steps: 0, side: 1 });
           Object.assign(walker, person, { cellW: area.cellW });
           walker.size += (area.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
           Lobby.walk(walker, goal, seconds, isResized);
         });
         for (const [id, walker] of walkers) {
-          if (!ids.has(id)) walker.goneAt ||= now;
+          if (!ids.has(id) && !walker.goneAt) {
+            walker.goneAt = now;
+            Sfx.play('leave');
+          }
           if (walker.goneAt && now - walker.goneAt > Lobby.PUFF_MS) walkers.delete(id);
         }
 
