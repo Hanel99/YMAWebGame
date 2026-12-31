@@ -379,7 +379,7 @@ const Stage = {
       elapsed = this.giftMs(this.giftRound(view.show));
     } else if (this.key.startsWith('pick/')) {
       elapsed = store.now() - game.pickedAt;
-    } else if (game.phase === 'drawing' || game.phase === 'revealed') {
+    } else if (game?.phase === 'drawing' || game?.phase === 'revealed') {
       const duration = gameDuration(game);
       elapsed = game.phase === 'revealed' ? duration : Math.min(duration, Rounds.elapsed(game, store.now()));
     }
