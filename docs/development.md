@@ -49,7 +49,7 @@ Firebase 없이 연습 모드로 해 볼 수 있습니다.
 
 | 파일 | 내용 |
 |---|---|
-| `site/games/` | 추첨 게임들, 게임 선정 룰렛(`picker.js`), 공용 도구(`tools.js`, 여럿이 겨루는 게임은 `kit.js`, 크리스마스 게임은 `xmas.js`도) |
+| `site/games/` | 추첨 게임들, 게임 선정 룰렛(`picker.js`), 참가자 대기실(`lobby.js`), 공용 도구(`tools.js`, 여럿이 겨루는 게임은 `kit.js`, 크리스마스 게임은 `xmas.js`도) |
 | `site/rounds.js` | 라운드와 추첨 진행 규칙 |
 | `site/store.js` | Firebase 연결과 연습 모드 |
 | `site/common.js` | 진행 화면, 참가 팝업, 당첨 내역 등 공통 기능 |

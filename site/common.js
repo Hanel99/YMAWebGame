@@ -246,10 +246,21 @@ const Stage = {
     }));
   },
 
-  // 지금 보여 줄 장면을 고른다: 게임 선정 연출 또는 추첨 게임
+  // 대기실에 세울 사람들. 모집 중에는 참가를 누른 사람, 확정된 뒤에는 참가자가 나온다.
+  lobbyPeople() {
+    const { game } = view.show;
+    const people = game?.phase === 'recruiting' ? JoinList.people(game).filter(p => p.isIn).map(p => ({ ...p, number: colorNumber(p.id) }))
+      : (game?.participants || []).map((p, i) => ({ id: p.id, name: p.name, number: p.color ?? i }));
+    return people.map(p => ({ ...p, isMe: p.id === store.me }));
+  },
+
+  // 지금 보여 줄 장면을 고른다: 대기실, 게임 선정 연출 또는 추첨 게임
   updateScene(game) {
     let key = '', create = null;
-    if (game?.phase === 'picked' && !this.isPickFinished(game)) {
+    if (game?.phase === 'recruiting' || (game?.phase === 'ready' && game.participants.length)) {
+      key = `lobby/${game.id}`;   // 모집이 끝나도 돌아다니던 그대로 이어진다
+      create = () => Lobby.create(() => this.lobbyPeople());
+    } else if (game?.phase === 'picked' && !this.isPickFinished(game)) {
       key = `pick/${game.pickedAt}`;
       create = () => GamePicker.create(game);
     } else if (game?.type && GAMES[game.type] && game.participants.length) {
@@ -328,7 +339,7 @@ const Stage = {
   // 매 프레임 호출. 움직이는 장면일 때만 다시 그린다.
   loop() {
     const game = view?.show.game;
-    if (['picked', 'drawing', 'revealed'].includes(game?.phase)) {
+    if (['recruiting', 'ready', 'picked', 'drawing', 'revealed'].includes(game?.phase)) {
       Stage.draw();
       const text = Stage.message(view.show, null, view.entries);
       if ($('stageMessage').textContent !== text) $('stageMessage').textContent = text;
@@ -344,6 +355,8 @@ const Stage = {
 
 // ---------- 참가 여부 팝업 (관전, 관리자 공통) ----------
 const EntryPopup = {
+  answeredId: null,   // 답을 누른 게임. 한 번 답하면 팝업이 구석으로 비켜나 대기실이 보인다
+
   start() {
     $('entryPopup').addEventListener('cancel', event => event.preventDefault());
     $('entryYes').addEventListener('click', () => this.answer(true));
@@ -371,6 +384,7 @@ const EntryPopup = {
     $('entryCount').textContent = JoinList.title(people);
     JoinList.render($('entryPeople'), game, people);
     $('entryPopup').classList.toggle('in', isIn);
+    $('entryPopup').classList.toggle('docked', isIn || this.answeredId === game.id);
     $('entryYes').setAttribute('aria-pressed', isIn);
     $('entryNo').setAttribute('aria-pressed', !isIn);
     if (!popup.open) {
@@ -383,6 +397,9 @@ const EntryPopup = {
   async answer(isIn) {
     const game = view.show.game;
     if (game?.phase !== 'recruiting') return;
+    this.answeredId = game.id;
+    this.update();
+    $('canvas').scrollIntoView({ block: 'nearest' });
     try {
       await store.setEntry(game.id, isIn ? myName : null);
     } catch (error) {
