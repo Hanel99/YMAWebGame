@@ -175,6 +175,26 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer .chat { flex: 1 0 auto; }
 .viewer .chat-box { flex: 1 0 260px; }
 .viewer .chat-list { position: absolute; inset: 0; height: auto; }
+@media (max-width: 899px) {
+  .viewer > .viewer-game {
+    position: sticky;
+    z-index: 4;
+    top: env(safe-area-inset-top, 0px);
+    height: 25vh;
+    height: 25dvh;
+    padding-bottom: 8px;
+    background: var(--paper);
+  }
+  .viewer .stage { height: 100%; padding: 8px 10px; overflow: hidden; }
+  .viewer .stage .round-title { font-size: 14px; line-height: 1.2; }
+  .viewer .stage .round-title strong { font-size: 18px; }
+  .viewer .stage canvas {
+    height: clamp(48px, calc(25dvh - 95px), 150px);
+    min-height: 0;
+    margin-top: 6px;
+  }
+  .viewer .stage .message { margin-top: 6px; font-size: 14px; }
+}
 /* PC: 왼쪽은 게임, 오른쪽은 참가자와 채팅 */
 @media (min-width: 900px) {
   .viewer { max-width: 1480px; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); padding-right: 40px; }
