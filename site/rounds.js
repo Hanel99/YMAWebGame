@@ -1,5 +1,5 @@
 // 라운드와 추첨 진행 규칙. 화면이나 Firebase를 모르는 순수 계산만 둔다.
-// show = { rounds: { id: { no, provider, prize, count, openedAt, winner } }, currentId, game, speed, colors, ceremonyAt }
+// show = { rounds: { id: { no, provider, prize, count, openedAt, winner } }, currentId, game, speed, colors, ceremonyAt, ceremonySpeed }
 // count: 뽑는 사람 수(없으면 1). winner = { id, name, total, at, more }: 여럿이면 첫 당첨자 말고 나머지는 more([{ id, name }])에 있다. winnersOf로 읽는다.
 // openedAt: 선물을 공개한 시각. 공개해야 참가자를 모집할 수 있다. 공개 전에는 관전 화면에 경품이 글자 수만큼의 ?로 나온다. isOpened로 읽는다.
 // 진행 단계(game.phase): 없음 → recruiting(모집) → ready(참가자 확정) → picked(게임 선정) → drawing(추첨) → revealed(발표)
@@ -31,6 +31,16 @@ const Rounds = {
   showCeremony(show, now) {
     if (!this.isComplete(show)) return '모든 라운드의 당첨자가 확정된 뒤에 공개할 수 있습니다.';
     show.ceremonyAt = now;
+    show.ceremonySpeed = 1;
+  },
+
+  CEREMONY_SPEEDS: [0, 0.5, 1, 1.5, 2, 3],
+  ceremonySpeedOf(show) { return this.CEREMONY_SPEEDS.includes(show.ceremonySpeed) ? show.ceremonySpeed : 1; },
+
+  setCeremonySpeed(show, at, speed) {
+    if (!at || show.ceremonyAt !== at || !this.isComplete(show)) return '진행 중인 시상식이 없습니다.';
+    if (!this.CEREMONY_SPEEDS.includes(speed)) return '선택할 수 없는 크레딧 속도입니다.';
+    show.ceremonySpeed = speed;
   },
 
   MAX_WINNERS: 5,

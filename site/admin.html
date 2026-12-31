@@ -188,9 +188,13 @@
           <p id="ceremonySummary"></p>
         </div>
         <div class="ceremony-actions">
+          <label class="ceremony-speed" for="ceremonySpeed">크레딧 속도
+            <select id="ceremonySpeed"></select>
+          </label>
           <button id="ceremonyList" type="button">전체 목록</button>
           <button id="ceremonyClose" type="button">닫기</button>
         </div>
+        <p id="ceremonySpeedError" class="ceremony-speed-error" role="status" hidden></p>
       </div>
       <div id="ceremonyViewport" class="ceremony-viewport" tabindex="0" aria-label="라운드별 상품과 당첨자">
         <ol id="ceremonyRounds" class="ceremony-rounds"></ol>

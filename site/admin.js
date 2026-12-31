@@ -415,6 +415,7 @@ function renderArchives() {
 function render() {
   if (!isAdmin || !myName) return;
   Stage.render();
+  $('ceremonySpeed').value = String(Rounds.ceremonySpeedOf(view.show));
   renderControls();
   renderRounds();
   WinnerTabs.renderPeople();
@@ -468,6 +469,7 @@ function renderControls() {
   const isComplete = Rounds.isComplete(show);
   $('showCeremony').hidden = !isComplete;
   $('showCeremony').disabled = locked;
+  $('ceremonySpeed').disabled = locked || !show.ceremonyAt;
   $('next').hidden = phase !== 'revealed' || isComplete;
   $('next').disabled = locked || Stage.isRevealing(game, show.rounds);
   $('abort').hidden = !Rounds.isRunning(show);
@@ -586,8 +588,20 @@ $('reveal').addEventListener('click', reveal);
 $('extendReveal').addEventListener('click', extendReveal);
 $('showCeremony').addEventListener('click', () => save(show => {
   if (Stage.isRevealing(show.game, show.rounds)) return '마지막 당첨자 공개가 끝난 뒤 시상식을 시작할 수 있습니다.';
+  $('ceremonySpeedError').hidden = true;
   return Rounds.showCeremony(show, store.now());
 }));
+$('ceremonySpeed').replaceChildren(...Rounds.CEREMONY_SPEEDS.map(speed => new Option(speed ? `${speed}배` : '일시정지', String(speed))));
+$('ceremonySpeed').addEventListener('change', async event => {
+  const select = event.currentTarget, at = view.show.ceremonyAt, speed = Number(select.value);
+  const error = $('ceremonySpeedError');
+  error.hidden = true;
+  const saved = await save(show => Rounds.setCeremonySpeed(show, at, speed), reason => {
+    error.textContent = reason;
+    error.hidden = false;
+  });
+  if (!saved) select.value = String(Rounds.ceremonySpeedOf(view.show));
+});
 $('next').addEventListener('click', async () => {
   if (await save(show => Rounds.next(show))) store.clearReactions().catch(error => console.warn(error));   // 남아 있어도 다시 보이지는 않는다
 });

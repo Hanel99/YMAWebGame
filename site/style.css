@@ -360,12 +360,17 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
   padding: 0;
   overflow: hidden;
   color: #fff8e5;
-  border: 1px solid #aa835269;
+  border: 1px solid #fff2cd38;
   border-radius: 22px;
-  background: radial-gradient(ellipse at 50% -23%, #496859 0%, #173d36 46%, #102723 100%);
-  box-shadow: 0 18px 80px #061310b3;
+  background: linear-gradient(160deg, #131214dd, #080809a8);
+  box-shadow: 0 18px 80px #000a;
 }
-.ceremony::backdrop { background: #0a1918d9; }
+.ceremony::backdrop {
+  background: rgb(0 0 0 / 88%);
+  backdrop-filter: blur(12px);
+  animation: ceremony-fade .28s ease-out both;
+}
+@keyframes ceremony-fade { from { opacity: 0; } }
 .ceremony-screen { display: grid; grid-template-rows: auto minmax(0, 1fr); height: 100%; }
 .ceremony-header {
   display: flex;
@@ -378,20 +383,32 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 }
 .ceremony-header h2 { margin: 0; font-size: clamp(30px, 7vw, 58px); line-height: 1.07; letter-spacing: -.05em; }
 .ceremony-header p { margin-top: 6px; color: #f9dca1; font-size: 14px; }
-.ceremony-actions { display: flex; gap: 8px; }
+.ceremony-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .ceremony-actions button { min-height: 38px; padding: 0 12px; border-color: #f9dca16b; background: #ffffff12; color: #fff8e5; font-size: 14px; }
 .ceremony-actions button:hover:not(:disabled) { background: #ffffff26; }
-.ceremony-viewport { overflow-y: auto; overscroll-behavior: contain; }
-.ceremony-viewport.is-rolling { overflow-y: hidden; }
-.ceremony-rounds { width: min(100%, 630px); margin-inline: auto; padding: 12px clamp(16px, 5vw, 42px) 30px; }
-.ceremony-viewport.is-rolling .ceremony-rounds { padding-block: 48dvh; }
-.ceremony-round { padding: clamp(18px, 4vh, 32px) 0; text-align: center; }
+.ceremony-speed { display: flex; align-items: center; gap: 6px; white-space: nowrap; }
+.ceremony-speed select { width: auto; min-height: 38px; padding: 0 8px; border-color: #f9dca16b; color-scheme: dark; background: #25231f; color: #fff8e5; }
+.ceremony-speed select:disabled { opacity: .55; }
+.ceremony-header .ceremony-speed-error { flex-basis: 100%; margin-top: 0; color: #ffbbb4; }
+.ceremony-viewport { overflow-y: auto; overscroll-behavior: contain; container-type: size; }
+.ceremony-viewport.is-rolling { overflow-y: hidden; mask-image: linear-gradient(transparent, #000 8%, #000 92%, transparent); }
+.ceremony-rounds { width: min(100%, 720px); margin-inline: auto; padding: 12px clamp(14px, 4vw, 34px) 30px; }
+.ceremony-viewport.is-rolling .ceremony-rounds { padding-block: 66dvh 42dvh; padding-block: 94cqh 42cqh; }
+.ceremony-round { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, .95fr); align-items: center; gap: clamp(10px, 4vw, 36px); padding: clamp(18px, 4vh, 32px) 0; }
 .ceremony-round + .ceremony-round { border-top: 1px solid #ffe1a836; }
-.ceremony-no { color: #ffd789; font-size: 14px; font-weight: 700; }
-.ceremony-round h3 { margin: 6px 0 12px; font-size: clamp(20px, 5vw, 34px); line-height: 1.22; }
-.ceremony-winners { display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; }
-.ceremony-winners li { padding: 4px 13px; border-radius: 999px; background: #ffe1a821; color: #fff0c7; font-size: clamp(15px, 3.6vw, 20px); font-weight: 750; }
+.ceremony-no, .ceremony-recipient-label { color: #ffd789; font-size: 13px; font-weight: 700; }
+.ceremony-round h3 { margin: 6px 0 0; font-size: clamp(18px, 5vw, 32px); line-height: 1.25; }
+.ceremony-winners li {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) clamp(56px, 14vw, 88px);
+  align-items: center;
+  gap: 4px;
+  color: #fff0c7;
+  font-size: clamp(14px, 3.6vw, 19px);
+}
+.ceremony-winners li + li { border-top: 1px solid #ffe1a822; }
+.ceremony-portrait { display: block; width: 100%; height: auto; background: radial-gradient(ellipse, #fcd89127, transparent 66%); }
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
-@media (prefers-reduced-motion: reduce) { .drawer, .reveal-actions button.reveal-result { transition: none; } .participants .new, .chat-form.speaking, .reveal-actions button.reveal-result { animation: none; } }
+@media (prefers-reduced-motion: reduce) { .drawer, .reveal-actions button.reveal-result { transition: none; } .participants .new, .chat-form.speaking, .reveal-actions button.reveal-result, .ceremony::backdrop { animation: none; } }

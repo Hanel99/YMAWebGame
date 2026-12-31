@@ -130,9 +130,14 @@ const WinnerTabs = {
 };
 
 const Ceremony = {
+  HANDOFF_MS: 540,
+  PORTRAIT_MS: 1800,
   seenAt: null,
   listKey: '',
   frame: null,
+  speed: 1,
+  portraits: new Map(),
+  visible: new Set(),
 
   start() {
     $('ceremonyList').addEventListener('click', () => this.showList());
@@ -140,6 +145,16 @@ const Ceremony = {
     $('ceremonyDialog').addEventListener('close', () => {
       if (!$('ceremonyDialog').open) cancelAnimationFrame(this.frame);
     });
+    const viewport = $('ceremonyViewport');
+    this.observer = new IntersectionObserver(entries => {
+      for (const { target, intersectionRatio } of entries) {
+        const portrait = this.portraits.get(target);
+        if (intersectionRatio >= 0.2 && portrait) {
+          this.visible.add(target);
+          if (!viewport.classList.contains('is-rolling')) this.drawPortrait(target, portrait, this.PORTRAIT_MS);
+        } else this.visible.delete(target);
+      }
+    }, { root: viewport, threshold: 0.2 });
   },
 
   render(show) {
@@ -148,21 +163,69 @@ const Ceremony = {
       this.close();
       return;
     }
+    this.speed = Rounds.ceremonySpeedOf(show);
     const rounds = Rounds.sorted(show).map(round => ({
-      no: round.no, prize: prizeWithProvider(round), winners: Rounds.winnersOf(round).map(({ name }) => name)
+      no: round.no, prize: prizeWithProvider(round), winners: Rounds.winnersOf(round).map(({ id, name }) => ({
+        name, number: colorNumber(id ?? name)
+      }))
     }));
     const key = JSON.stringify(rounds);
     if (this.listKey !== key) {
       this.listKey = key;
       const count = rounds.reduce((total, round) => total + round.winners.length, 0);
       $('ceremonySummary').textContent = `${rounds.length}개 라운드 · 당첨 ${count}건`;
-      $('ceremonyRounds').replaceChildren(...rounds.map(({ no, prize, winners }) =>
-        make('li', 'ceremony-round', make('p', 'ceremony-no', `${no}라운드`), make('h3', '', prize),
-          make('ul', 'ceremony-winners', ...winners.map(name => make('li', '', name))))));
+      this.observer.disconnect();
+      this.portraits.clear();
+      this.visible.clear();
+      const rows = rounds.map(({ no, prize, winners }, index) => {
+        const recipients = winners.map(({ name, number }, i) => {
+          const canvas = make('canvas', 'ceremony-portrait');
+          canvas.width = 166;
+          canvas.height = 150;
+          canvas.setAttribute('aria-hidden', 'true');
+          this.portraits.set(canvas, { number, variant: (index + i) % 3, delay: i * 95, start: null, done: false });
+          return make('li', '', make('b', '', name), canvas);
+        });
+        return make('li', 'ceremony-round',
+          make('div', 'ceremony-prize', make('p', 'ceremony-no', `${no}라운드`), make('h3', '', prize)),
+          make('div', 'ceremony-recipients', make('p', 'ceremony-recipient-label', '수령'), make('ul', 'ceremony-winners', ...recipients)));
+      });
+      $('ceremonyRounds').replaceChildren(...rows);
+      for (const canvas of this.portraits.keys()) this.observer.observe(canvas);
     }
     if (this.seenAt === show.ceremonyAt) return;
     this.seenAt = show.ceremonyAt;
     this.open();
+  },
+
+  drawPortrait(canvas, { number, variant }, ms) {
+    const ctx = canvas.getContext('2d');
+    const { smooth, clamp, mix } = GameKit;
+    const x = 71, ground = 133, size = 94;
+    const handoff = smooth(ms / this.HANDOFF_MS);
+    const joy = clamp((ms - this.HANDOFF_MS) / (this.PORTRAIT_MS - this.HANDOFF_MS));
+    const envelope = Math.sin(joy * Math.PI);
+    const jump = variant === 0 ? Math.sin(joy * Math.PI * 2) ** 2 * envelope * 0.22 : 0;
+    const sway = variant === 1 ? Math.sin(joy * Math.PI * 4) * envelope * 0.23 : 0;
+    const raise = variant === 2 ? envelope : 0;
+    const arm = { length: 0.18, upper: mix(1.45, 1.08, handoff) + raise * 1.25, lower: mix(1.5, 1.8, handoff) + raise * 0.66 };
+    const color = `hsl(${GameTools.hueOf(number)} 77% 65%)`;
+
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    ctx.save();
+    ctx.fillStyle = '#0006';
+    ctx.beginPath();
+    ctx.ellipse(x, ground + 1, size * (0.25 - jump * 0.33), size * 0.049, 0, 0, Math.PI * 2);
+    ctx.fill();
+    ctx.translate(x, ground - size * jump);
+    ctx.rotate(sway);
+    GameTools.person(ctx, 0, 0, size, color, 0, ms >= this.HANDOFF_MS ? 'cheer' : 'ready', 1.5, arm);
+    GameTools.smile(ctx, size);
+    ctx.globalAlpha = clamp(ms / 130);
+    const giftX = mix(0.74, 0.33 - raise * 0.08, handoff) * size;
+    const giftY = (mix(-0.58, -0.73 - raise * 0.24, handoff) - Math.sin(handoff * Math.PI) * 0.11) * size;
+    Xmas.gift(ctx, giftX, giftY, size * 0.36, ['#dd604c', '#388b71', '#8c68bb'][variant]);
+    ctx.restore();
   },
 
   open(roll = true) {
@@ -172,12 +235,21 @@ const Ceremony = {
     if (!roll || matchMedia('(prefers-reduced-motion: reduce)').matches) return;
     viewport.classList.add('is-rolling');
     $('ceremonyList').hidden = false;
+    for (const portrait of this.portraits.values()) { portrait.start = null; portrait.done = false; }
     let last = null, position = 0;
     const advance = now => {
       if (!dialog.open) return;
-      if (last !== null) position += Math.min(50, now - last) * 0.06;
+      if (last !== null) position += Math.min(50, now - last) * 0.06 * this.speed;
       last = now;
       viewport.scrollTop = position;
+      for (const canvas of this.visible) {
+        const portrait = this.portraits.get(canvas);
+        if (portrait.done) continue;
+        portrait.start ??= now + portrait.delay;
+        const elapsed = Math.max(0, Math.min(this.PORTRAIT_MS, now - portrait.start));
+        this.drawPortrait(canvas, portrait, elapsed);
+        portrait.done = elapsed === this.PORTRAIT_MS;
+      }
       if (position >= viewport.scrollHeight - viewport.clientHeight) this.showList();
       else this.frame = requestAnimationFrame(advance);
     };
@@ -189,6 +261,7 @@ const Ceremony = {
     const viewport = $('ceremonyViewport'), button = $('ceremonyList');
     viewport.classList.remove('is-rolling');
     viewport.scrollTop = 0;
+    for (const canvas of this.visible) this.drawPortrait(canvas, this.portraits.get(canvas), this.PORTRAIT_MS);
     if (document.activeElement === button) viewport.focus();
     button.hidden = true;
   },
