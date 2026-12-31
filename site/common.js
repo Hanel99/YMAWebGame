@@ -186,10 +186,19 @@ const JoinList = {
 
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
 const LobbyUI = {
+  sending: false,
   start() {
     $('lobbyControls').querySelectorAll('[data-lobby-action]').forEach(button => button.addEventListener('click', async () => {
-      const type = button.dataset.lobbyAction, target = button.hasAttribute('data-targeted') ? $('lobbyTarget').value : '';
-      if (button.hasAttribute('data-targeted') && (!target || target === store.me)) return toast('함께할 사람을 골라 주세요.');
+      if (this.sending) return;
+      const busy = Lobby.busyPeople(view.lobbyActions, store.now());
+      if (busy.has(store.me)) return;
+      const type = button.dataset.lobbyAction;
+      let target = '';
+      if (button.hasAttribute('data-targeted')) {
+        const available = view.online.filter(person => person.id !== store.me && !busy.has(person.id));
+        if (!available.length) return;
+        target = available[Math.floor(Math.random() * available.length)].id;
+      }
       const details = {};
       if (type === 'rps') {
         const hands = ['rock', 'paper', 'scissors'];
@@ -198,18 +207,15 @@ const LobbyUI = {
         details.result = details.hand === details.targetHand ? 'draw'
           : (details.hand === 'rock' && details.targetHand === 'scissors' || details.hand === 'paper' && details.targetHand === 'rock' || details.hand === 'scissors' && details.targetHand === 'paper') ? 'win' : 'lose';
       }
+      this.sending = true;
       try { await store.sendLobbyAction(type, target, details); }
       catch (error) { toast(explainError(error)); }
+      finally { this.sending = false; }
     }));
   },
-  render(game, online) {
+  render(game) {
     const active = !game || ['recruiting', 'ready', 'picked'].includes(game.phase);
     $('lobbyControls').hidden = !active;
-    if (!active) return;
-    const options = online.filter(person => person.id !== store.me), select = $('lobbyTarget'), selected = select.value;
-    select.replaceChildren(new Option('사람 선택', ''), ...options.map(person => new Option(person.name, person.id)));
-    select.value = options.some(person => person.id === selected) ? selected : options[0]?.id || '';
-    $('lobbyControls').querySelectorAll('[data-targeted]').forEach(button => { button.disabled = !options.length; });
   }
 };
 
