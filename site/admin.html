@@ -56,16 +56,34 @@
       <div class="reveal-call" role="status"><button id="revealCall" type="button" hidden>👉 여기를 눌러 결과를 공개하세요</button></div>
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
-        <canvas id="canvas" hidden></canvas>
+        <div id="stageField" class="stage-field">
+          <canvas id="canvas" hidden></canvas>
+          <section id="entryPopup" class="entry" aria-labelledby="entryTitle" hidden>
+            <div class="entry-heading">
+              <h2 id="entryTitle">이번 게임에 참가할까요?</h2>
+              <p id="entryStatus" class="entry-status" role="status"></p>
+            </div>
+            <div class="actions">
+              <button id="entryYes" type="button">네, 참가하기</button>
+              <button id="entryNo" type="button">아니오</button>
+            </div>
+            <div class="entry-time">
+              <div class="bar" aria-hidden="true"><span id="entryBar"></span></div>
+              <p id="entrySeconds" class="hint"></p>
+            </div>
+          </section>
+        </div>
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
       <div id="reactions" class="reactions" role="group" aria-label="이모지 반응" hidden></div>
       <button id="clearSpeech" type="button" class="small" hidden>당첨자의 한마디 지우기</button>
-      <section id="participantArea" hidden>
-        <h2 id="participantCount"></h2>
-        <ol id="participants" class="participants"></ol>
-      </section>
+      <div id="participantDock" hidden>
+        <section id="participantArea" hidden>
+          <h2 id="participantCount"></h2>
+          <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
+        </section>
+      </div>
       <form id="addPersonForm" class="round-form" hidden>
         <div class="grow"><label for="personName">참가자 직접 추가</label><input id="personName" list="onlineNames" maxlength="10" autocomplete="off" placeholder="접속자를 고르거나 이름 입력" required></div>
         <button class="dark">추가</button>
@@ -137,19 +155,6 @@
       </section>
     </div>
   </main>
-  <dialog id="entryPopup" class="entry" aria-labelledby="entryTitle">
-    <p class="round-title"><span id="entryRound"></span> <strong id="entryPrize"></strong></p>
-    <h2 id="entryTitle" tabindex="-1">이번 게임에 참가할까요?</h2>
-    <p id="entryStatus" class="entry-status" role="status"></p>
-    <div class="actions">
-      <button id="entryYes" type="button">네, 참가하기</button>
-      <button id="entryNo" type="button">아니오</button>
-    </div>
-    <div class="bar"><span id="entryBar"></span></div>
-    <p id="entrySeconds" class="hint"></p>
-    <h3 id="entryCount" class="entry-count"></h3>
-    <ul id="entryPeople" class="participants entry-people"></ul>
-  </dialog>
   <dialog id="editDialog" class="edit" aria-labelledby="editTitle">
     <form id="editForm">
       <h2 id="editTitle"></h2>

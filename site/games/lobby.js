@@ -45,14 +45,16 @@ const Lobby = {
   },
 
   // getPeople: 지금 참가하는 사람들 [{ id, name, number: 색 번호, isMe }]. 드나들 수 있어서 그릴 때마다 새로 묻는다.
-  create(getPeople, getActions = () => ({})) {
+  create(getPeople, getActions = () => ({}), getConfirmedGame = () => null) {
     const walkers = new Map();
     const effects = new Map(), seen = new Map();
-    let drawnAt = null, drawnW = 0, drawnH = 0;
+    let drawnAt = null, drawnW = 0, drawnH = 0, confirmedGame = null;
 
     return {
       draw(ctx, w, h) {
         const people = getPeople(), now = performance.now(), isFirst = drawnAt === null;
+        const game = getConfirmedGame(), justConfirmed = game !== null && game !== confirmedGame;
+        confirmedGame = game;
         const seconds = isFirst ? 0 : Math.min(100, now - drawnAt) / 1000, isResized = w !== drawnW || h !== drawnH;
         [drawnAt, drawnW, drawnH] = [now, w, h];
         const floorTop = h * 0.42, floorHeight = h - floorTop;
@@ -62,8 +64,12 @@ const Lobby = {
           const goal = Lobby.goalOf(person.id, i, people.length, area, w, floorHeight, store.now());
           goal.ground += floorTop;
           let walker = walkers.get(person.id);
-          if (!isFirst && (!walker || walker.goneAt)) Sfx.play('join');
-          if (!walker || walker.goneAt) walkers.set(person.id, walker = { ...goal, size: area.size, bornAt: isFirst ? -Infinity : now, steps: 0, side: 1 });
+          const isNew = !walker || walker.goneAt;
+          if (isNew) walkers.set(person.id, walker = { ...goal, size: area.size, bornAt: -Infinity, steps: 0, side: 1 });
+          if (!isFirst && (isNew || (person.isIn && (justConfirmed || walker.isIn === false)))) {
+            walker.bornAt = now;
+            if (isNew && !justConfirmed) Sfx.play('join');
+          }
           Object.assign(walker, person, { cellW: area.cellW });
           walker.size += (area.size - walker.size) * (isResized ? 1 : 1 - Math.exp(-seconds * 8));
           const pauseAfterEscape = !isResized && walker.escapedUntil > now;
@@ -152,7 +158,7 @@ const Lobby = {
       ctx.translate(x, ground - (walker.lift || 0));
       ctx.rotate(walker.tilt || 0);
       ctx.scale(scale * (walker.facing ?? (isWalking && !isNew ? side : 1)), scale);
-      const pose = walker.pose || (isNew ? 'cheer' : isWalking ? 'run' : 'ready');
+      const pose = isNew ? 'cheer' : walker.pose || (isWalking ? 'run' : 'ready');
       GameTools.person(ctx, 0, 0, size, color, steps, pose, Math.max(1, size * 0.018), walker.arm);
       ctx.restore();
       ctx.restore();

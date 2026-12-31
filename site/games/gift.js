@@ -49,12 +49,13 @@ const Gift = {
     ctx.restore();
   },
 
-  drawPrize(ctx, w, h, { prize, provider, count }, ms) {
+  drawPrize(ctx, w, h, round, ms) {
+    const prize = prizeWithProvider(round), count = Rounds.countOf(round);
     const maxW = w * 0.92, maxH = h * 0.3;
     let size = Math.min(52, h * 0.13) + 1, lines;
     do lines = GameTools.wrap(ctx, prize, maxW / --size); while (size > 14 && lines.length * size * 1.2 > maxH);
     const p = Math.min(1, ms / 380), pop = 0.3 + 0.7 * Math.sin(p * Math.PI * 0.62) / Math.sin(Math.PI * 0.62);
-    const note = [provider && `${provider} 제공`, count > 1 && `당첨자 ${count}명`].filter(Boolean).join(', ');
+    const note = count > 1 ? `당첨자 ${count}명` : '';
     ctx.save();
     ctx.translate(w / 2, h * 0.25);
     ctx.scale(pop, pop);

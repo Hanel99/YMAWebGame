@@ -88,12 +88,11 @@ async function boot(onReady, onRender) {
 }
 
 // ---------- 당첨 기록 (관전, 관리자 공통) ----------
-const roundLabel = round => `${round.no}라운드` + (round.provider ? `, ${round.provider} 제공` : '');
-
 // 여럿을 뽑는 라운드는 경품 옆에 몇 명인지 적는다.
 const prizeLabel = round => round.prize + (Rounds.countOf(round) > 1 ? ` (${Rounds.countOf(round)}명)` : '');
+const prizeWithProvider = (round, prize = round.prize) => `${round.provider?.trim() || '누군가'}의 ${prize}`;
 // 공개하기 전의 경품. 글자마다 ?로 바꾸고 띄어쓰기는 그대로 둔다. 예: 홍길동의 ? ?? ?, 제공자가 없으면 누군가의 ? ?? ?
-const hiddenPrize = round => `${round.provider || '누군가'}의 ` + round.prize.replace(/\S/gu, '?');
+const hiddenPrize = round => prizeWithProvider(round, round.prize.replace(/\S/gu, '?'));
 const winnerNames = round => Rounds.winnersOf(round).map(({ name }) => name).join(', ');
 
 function makeWinnerCell(round) {
@@ -158,7 +157,7 @@ async function enterAs(name, isAdmin) {
   return '';
 }
 
-// ---------- 모집 중 참가 현황 (관전, 관리자, 참가 팝업 공통) ----------
+// ---------- 모집 중 참가 현황 (관전, 관리자 공통) ----------
 // 신청한 사람이 신청한 순서대로 앞에 나오고, 접속해 있지만 아직 신청하지 않은 사람이 뒤에 나온다.
 const JoinList = {
   people(game) {
@@ -253,8 +252,8 @@ const Stage = {
     $('onlineList').replaceChildren(...online.map(p =>
       make('li', '', makeName('span', p.name, colorNumber(p.id)), (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
 
-    const participants = game?.participants || [];
     this.renderPeople(game);
+    EntryPopup.update();
     // 모집 중에는 참가 현황에 접속한 사람이 모두 나온다.
     $('onlineArea').hidden = game?.phase === 'recruiting';
 
@@ -266,7 +265,8 @@ const Stage = {
   // 선물을 공개하기 전에는 무엇인지 알려 주지 않는다.
   renderTitle(show, round) {
     const isKnown = round && this.isPrizeKnown(show, round);
-    const no = !round ? '예정된 라운드 없음' : isKnown ? roundLabel(round) : `${round.no}번째 선물`, prize = !round ? '' : isKnown ? prizeLabel(round) : hiddenPrize(round);
+    const no = !round ? '예정된 라운드 없음' : isKnown ? `${round.no}라운드` : `${round.no}번째 선물`;
+    const prize = !round ? '' : isKnown ? prizeWithProvider(round, prizeLabel(round)) : hiddenPrize(round);
     if ($('roundNo').textContent !== no) $('roundNo').textContent = no;
     if ($('roundPrize').textContent !== prize) $('roundPrize').textContent = prize;
   },
@@ -278,19 +278,24 @@ const Stage = {
   isGiftOpening(show) { const ms = this.giftMs(this.giftRound(show)); return ms > 0 && ms < Gift.END_MS; },
 
   renderPeople(game) {
+    const area = $('participantArea'), dock = $('participantDock');
+    const participants = game?.participants || [];
+    const isRecruiting = game?.phase === 'recruiting';
+    const onStage = game?.phase === 'ready' && participants.length > 0;
+    const parent = onStage ? $('stageField') : dock;
+    if (area.parentNode !== parent) parent.append(area);
+    area.hidden = !isRecruiting && participants.length === 0;
+    dock.hidden = onStage || area.hidden;
     const list = $('participants');
-    if (game?.phase === 'recruiting') {
+    if (isRecruiting) {
       const people = JoinList.people(game);
-      $('participantArea').hidden = false;
       $('participantCount').textContent = JoinList.title(people);
       JoinList.render(list, game, people);
       return;
     }
     delete list.dataset.key;
     delete list.joinedIds;
-    const participants = game?.participants || [];
-    $('participantArea').hidden = participants.length === 0;
-    $('participantCount').textContent = `참가자 ${participants.length}명`;
+    $('participantCount').textContent = `${onStage ? '확정된 참가자' : '참가자'} ${participants.length}명`;
     list.replaceChildren(...participants.map((p, i) => {
       const isWinner = game.phase === 'revealed' && !this.isRevealing(game, view.show.rounds) && GameTools.winnersOf(game).includes(i);
       return make('li', [p.id === store.me && 'me', isWinner && 'winner'].filter(Boolean).join(' '),
@@ -322,7 +327,10 @@ const Stage = {
       create = () => GAMES[game.type].create(game);
     } else if (!game || ['recruiting', 'ready', 'picked'].includes(game.phase)) {
       key = 'lobby';
-      create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions);
+      create = () => Lobby.create(() => this.lobbyPeople(), () => view.lobbyActions, () => {
+        const current = view.show.game;
+        return ['ready', 'picked'].includes(current?.phase) ? current.id : null;
+      });
     }
     if (key === this.key) return;
     this.key = key;
@@ -433,12 +441,9 @@ const Stage = {
   }
 };
 
-// ---------- 참가 여부 팝업 (관전, 관리자 공통) ----------
+// ---------- 게임 화면의 참가 확인 (관전, 관리자 공통) ----------
 const EntryPopup = {
-  answeredId: null,   // 답을 누른 게임. 한 번 답하면 팝업이 구석으로 비켜나 대기실이 보인다
-
   start() {
-    $('entryPopup').addEventListener('cancel', event => event.preventDefault());
     $('entryYes').addEventListener('click', () => this.answer(true));
     $('entryNo').addEventListener('click', () => this.answer(false));
     setInterval(() => this.update(), 100);
@@ -448,41 +453,22 @@ const EntryPopup = {
     const game = view?.show.game;
     const left = game?.phase === 'recruiting' ? game.recruitEndsAt - store.now() : 0;
     const popup = $('entryPopup');
-    if (!myName || left <= 0) {
-      if (popup.open) popup.close();
-      return;
-    }
-    const round = view.show.rounds[game.roundId];
+    popup.hidden = !myName || left <= 0;
+    if (popup.hidden) return;
     const isIn = Boolean(view.entries[game.id]?.[store.me]);
-    $('entryRound').textContent = roundLabel(round);
-    $('entryPrize').textContent = prizeLabel(round);
-    $('entrySeconds').textContent = `${Math.ceil(left / 1000)}초 남음`;
+    const seconds = `${Math.ceil(left / 1000)}초 남음`;
+    if ($('entrySeconds').textContent !== seconds) $('entrySeconds').textContent = seconds;
     $('entryBar').style.width = Math.min(100, left / Rounds.RECRUIT_MS * 100) + '%';
     const status = isIn ? '참가합니다' : '참가하지 않음';
     if ($('entryStatus').textContent !== status) $('entryStatus').textContent = status;
-    const people = JoinList.people(game);
-    $('entryCount').textContent = JoinList.title(people);
-    JoinList.render($('entryPeople'), game, people);
-    $('entryPopup').classList.toggle('in', isIn);
-    const isDocked = isIn || this.answeredId === game.id;
-    popup.classList.toggle('docked', isDocked);
+    popup.classList.toggle('in', isIn);
     $('entryYes').setAttribute('aria-pressed', isIn);
     $('entryNo').setAttribute('aria-pressed', !isIn);
-    if (popup.open && popup.matches(':modal') === isDocked) popup.close();
-    if (!popup.open) {
-      if (isDocked) { popup.show(); return; }
-      popup.showModal();
-      // 채팅을 치던 중에 떠도 엔터나 스페이스로 잘못 고르지 않게, 버튼이 아닌 제목에 초점을 둔다.
-      $('entryTitle').focus();
-    }
   },
 
   async answer(isIn) {
     const game = view.show.game;
-    if (game?.phase !== 'recruiting') return;
-    this.answeredId = game.id;
-    this.update();
-    $('canvas').scrollIntoView({ block: 'nearest' });
+    if (game?.phase !== 'recruiting' || store.now() >= game.recruitEndsAt) return;
     try {
       await store.setEntry(game.id, isIn ? myName : null);
     } catch (error) {

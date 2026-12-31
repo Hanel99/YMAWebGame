@@ -63,7 +63,8 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .stage { background: var(--felt); color: #fff; border-radius: 18px; padding: 20px 18px; text-align: center; }
 .round-title { font-size: 18px; }
 .round-title strong { display: block; font-size: 24px; line-height: 1.3; }
-.stage canvas { display: block; width: 100%; height: clamp(320px, 56vh, 460px); margin-top: 12px; }
+.stage-field { position: relative; margin-top: 12px; }
+.stage canvas { display: block; width: 100%; height: clamp(320px, 56vh, 460px); }
 .message { margin-top: 12px; font-size: 18px; font-weight: 700; }
 .participants { display: flex; flex-wrap: wrap; gap: 6px; }
 .participants { max-height: 172px; overflow-y: auto; }
@@ -130,7 +131,6 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 body:has(.speaking) { padding-bottom: 180px; }
 body:has(.speaking) .toast { bottom: 180px; }
 #clearSpeech { justify-self: start; }
-#entryTitle:focus { outline: none; }
 
 /* 표 */
 .table-scroll { overflow-x: auto; }
@@ -165,6 +165,7 @@ tr.current td { background: #fff4d9; }
 /* 관전 페이지: 오른쪽 당첨자 서랍 */
 .viewer { max-width: 620px; display: grid; gap: 24px; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
+.viewer > .viewer-game { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
 body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 180px; }
@@ -172,6 +173,9 @@ body:has(> .viewer) > header { min-height: 81px; }
 body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
 body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer > .viewer-side, .viewer .chat { display: flex; flex-direction: column; }
+.viewer .stage { display: flex; flex-direction: column; min-height: 0; }
+.viewer .stage-field { flex: 1; min-height: 0; }
+.viewer .stage canvas { position: absolute; inset: 0; height: 100%; }
 .viewer .chat { flex: 1 0 auto; }
 .viewer .chat-box { flex: 1 0 260px; }
 .viewer .chat-list { position: absolute; inset: 0; height: auto; }
@@ -188,14 +192,11 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
     padding-bottom: 8px;
     background: var(--paper);
   }
+  .viewer-game:has(.entry:not([hidden]), .stage-field > #participantArea) { min-height: min(260px, 75dvh); }
   .viewer .stage { height: 100%; padding: 8px 10px; overflow: hidden; }
   .viewer .stage .round-title { font-size: 14px; line-height: 1.2; }
   .viewer .stage .round-title strong { font-size: 18px; }
-  .viewer .stage canvas {
-    height: clamp(80px, calc(40dvh - 110px), 300px);
-    min-height: 0;
-    margin-top: 6px;
-  }
+  .viewer .stage-field { margin-top: 6px; }
   .viewer .stage .message { margin-top: 6px; font-size: 14px; }
 }
 /* PC: 왼쪽은 게임, 오른쪽은 참가자와 채팅 */
@@ -203,9 +204,7 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
   .viewer { max-width: 1480px; grid-template-columns: minmax(0, 1fr) clamp(320px, 30vw, 420px); padding-right: 40px; }
   body > .viewer { grid-template-rows: minmax(0, 1fr); }
   body:has(> .viewer) header { max-width: 1480px; padding-right: 40px; }
-  .viewer > .viewer-game { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
-  .viewer .stage { display: flex; flex-direction: column; justify-content: center; min-height: 0; }
-  .viewer .stage canvas { height: auto; min-height: 280px; flex: 1 1 0; }
+  .viewer .stage-field { min-height: 280px; }
   .viewer .chat-box { flex-basis: 160px; }
   .viewer .chat-form.speaking { position: sticky; z-index: 2; right: auto; bottom: 0; width: auto; box-shadow: none; }
   body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 16px; }
@@ -216,7 +215,7 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
   body > .viewer { flex: 1 1 0; min-height: 0; }
   .viewer > .viewer-side { min-height: 0; margin: -6px; padding: 6px; overflow-y: auto; }
   .viewer > .viewer-side > * { flex-shrink: 0; }
-  .viewer .stage canvas { min-height: 0; }
+  .viewer .stage-field { min-height: 0; }
 }
 .drawer { --drawer-width: min(400px, calc(100vw - 52px)); position: fixed; z-index: 5; top: 0; right: 0; bottom: 0; width: var(--drawer-width); transform: translateX(100%); transition: transform .25s ease-out; }
 .drawer-open .drawer { transform: none; }
@@ -305,28 +304,38 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .field-label { font-weight: 700; font-size: 14px; }
 .edit-winners { display: grid; gap: 6px; }
 
-/* 참가 팝업 */
-.entry { width: min(400px, calc(100vw - 32px)); padding: 24px; border: 0; border-radius: 18px; color: var(--ink); text-align: center; }
-.entry::backdrop { background: #10202bb3; }
-.entry h2 { margin: 14px 0; font-size: 20px; }
-.entry-status { margin-bottom: 14px; padding: 10px; border-radius: var(--radius); background: var(--paper); font-weight: 800; }
-.entry.in .entry-status { background: #d7ecdf; color: #14532d; }
-.entry-count { margin: 14px 0 8px; font-size: 15px; }
-.entry-people { max-height: 28vh; justify-content: center; font-size: 14px; }
-.entry-people li { padding: 3px 9px; }
-.entry .actions button { flex: 1; min-height: 60px; }
-/* 답한 뒤에는 작아져서 아래쪽 구석으로 비켜난다. 게임 화면에 나타난 내 캐릭터가 보인다 */
-.entry.docked { position: fixed; z-index: 5; inset: auto 0 0; margin: 0 auto 12px; padding: 12px 14px; box-shadow: 0 6px 24px #1d2b3a55; }
-.entry.docked::backdrop { background: none; }
-.entry.docked :is(.round-title, h2, .entry-people, .entry-count) { display: none; }
-.entry.docked .entry-status { margin-bottom: 8px; padding: 6px; }
-.entry.docked .actions button { min-height: 48px; }
-.entry.docked .bar { margin: 10px 0 4px; }
-@media (min-width: 900px) { .entry.docked { margin: auto 16px 16px auto; } }
+/* 게임 화면 중앙의 참가 확인과 확정 명단 */
+.stage-field > :is(.entry, #participantArea) {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  transform: translate(-50%, -50%);
+  width: min(360px, calc(100% - 16px));
+  padding: 10px 12px;
+  border: 1px solid #ffffffb3;
+  border-radius: 14px;
+  background: #f8fbfaf5;
+  color: var(--ink);
+  box-shadow: 0 6px 24px #102e2a55;
+}
+.entry-heading { display: flex; flex-wrap: wrap; justify-content: center; align-items: center; gap: 2px 10px; margin-bottom: 6px; }
+.entry h2 { margin: 0; font-size: 16px; }
+.entry-status { font-size: 12px; font-weight: 700; color: var(--muted); }
+.entry.in .entry-status { color: #14532d; }
+.entry .actions { flex-wrap: nowrap; }
+.entry .actions button { flex: 1; min-width: 0; min-height: 44px; padding: 4px; font-size: 14px; }
 .entry button[aria-pressed=true] { background: var(--ink); border-color: var(--ink); color: #fff; }
 .entry.in #entryYes { background: #1c7a43; border-color: #1c7a43; }
-.bar { height: 8px; margin: 18px 0 6px; border-radius: 4px; background: #d6dfe6; overflow: hidden; }
+.entry-time { display: flex; align-items: center; gap: 8px; margin-top: 6px; }
+.entry-time .hint { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
+.bar { flex: 1; height: 6px; border-radius: 4px; background: #d6dfe6; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--red); }
+.stage-field > #participantArea { display: flex; flex-direction: column; max-height: min(75%, 240px); }
+.stage-field #participantCount { margin-bottom: 6px; font-size: 15px; }
+.stage-field #participants { justify-content: center; padding: 2px; overscroll-behavior: contain; }
+.stage-field #participants li { align-items: center; padding: 3px 8px; font-size: 14px; }
+.stage-field #participants .remove:not([hidden]) { margin-right: -4px; }
 
 .toast { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); width: max-content; max-width: calc(100vw - 32px); padding: 12px 18px; border-radius: var(--radius); background: var(--ink); color: #fff; opacity: 0; pointer-events: none; transition: opacity .2s; }
 .toast.show { opacity: 1; }
