@@ -72,6 +72,8 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .participants .me { border-color: var(--ink); }
 .participants .winner { background: var(--gold); border-color: var(--gold); font-weight: 800; }
 .online { display: flex; flex-wrap: wrap; gap: 4px 16px; max-height: 104px; overflow-y: auto; }
+.viewer .online { align-content: start; max-height: calc(2lh + 4px); }
+.viewer .online > li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 모집 중 참가 현황 */
 .participants small { font-size: 12px; font-weight: 700; }
@@ -180,9 +182,22 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer .chat-box { flex: 1 0 260px; }
 .viewer .chat-list { position: absolute; inset: 0; height: auto; }
 .lobby-controls { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
+.lobby-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
+.lobby-heading h2 { margin-bottom: 0; }
+.online-heading { margin-bottom: 8px; }
+.online-heading button { font-size: 14px; }
+.online-heading:has(+ .online[hidden]) { margin-bottom: 0; }
 .lobby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lobby-actions button { min-width: 0; min-height: 40px; padding: 4px; font-size: 14px; }
 @media (max-width: 899px) {
+  .lobby-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 4px; margin-right: 28px; }
+  .lobby-controls .lobby-heading { order: 1; }
+  .lobby-controls .lobby-heading h2, .lobby-label { display: none; }
+  #hideLobbyControls { min-width: 32px; padding: 0; text-decoration: none; }
+  #hideLobbyControls::before { content: '−'; }
+  .lobby-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
+  .lobby-actions button { min-height: 34px; padding: 0; font-size: 18px; line-height: 1; touch-action: manipulation; }
+  #onlinePanel .online { max-height: none; }
   .viewer > .viewer-game {
     position: sticky;
     z-index: 4;
@@ -226,14 +241,37 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .drawer-panel th, .drawer-panel td { padding-inline: 7px; font-size: 14px; }
 .drawer-panel .won b { font-size: 15px; }
 .drawer-panel { height: 100%; padding: 20px 16px; overflow-y: auto; grid-template-columns: minmax(0, 1fr); background: var(--paper); border-left: 1px solid var(--line); display: grid; gap: 10px; align-content: start; }
-.drawer-tab { position: absolute; right: 100%; top: 88px; width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
+.drawer-tabs { position: absolute; right: 100%; top: 88px; display: grid; gap: 4px; }
+.drawer-tab { width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
 .drawer-tab:hover:not(:disabled) { background: #e5a92f; }
+.online-tab { display: none; background: var(--felt); border-color: var(--felt); color: #fff; }
+.online-tab:hover:not(:disabled) { background: #174743; }
+@media (max-width: 899px) { .online-tab { display: block; } }
 @media (min-width: 1400px) { .drawer-open { padding-right: 416px; } }
 
 /* 관리자 */
+.columns > .admin-sidebar { gap: 16px; }
+.admin-sidebar > .admin-mobile-tabs { margin-bottom: 0; }
+.admin-chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
+.admin-chat-heading h2, #adminChat .round-form { margin-bottom: 0; }
+#adminChat .chat-list { height: clamp(112px, 24dvh, 240px); }
+.admin-management { display: grid; grid-template-rows: auto minmax(0, 1fr); min-height: 0; }
+.admin-management > section, .admin-management #roundView { display: flex; flex-direction: column; min-height: 0; }
+.admin-management #roundView { overflow: visible; }
+.admin-management :is(#adminRoundList, #peopleView, #archiveList) { min-height: 0; max-height: min(52dvh, 480px); overflow: auto; overscroll-behavior: contain; }
 @media (min-width: 900px) {
   #content.columns { max-width: 1600px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
   body:has(> #content.columns) header { max-width: 1600px; }
+  .admin-sidebar > .admin-mobile-tabs { display: none; }
+}
+@media (min-width: 900px) and (min-height: 700px) {
+  .columns > .admin-sidebar {
+    position: sticky;
+    top: 12px;
+    align-self: start;
+    height: calc(100dvh - 96px);
+    grid-template-rows: auto minmax(0, 1fr);
+  }
 }
 @media (min-width: 900px) and (max-width: 1180px) { .columns .row-actions { flex-direction: column; } }
 .controls { display: grid; gap: 14px; }
@@ -355,7 +393,7 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .stage-field #participants .remove:not([hidden]) { margin-right: -4px; }
 
 /* 마지막 라운드 뒤에 보여 주는 시상식 */
-#content:has(.ceremony:not([hidden])) .chat { order: -1; }
+#content.viewer:has(.ceremony:not([hidden])) .chat { order: -1; }
 .ceremony {
   position: absolute;
   z-index: 2;

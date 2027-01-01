@@ -211,7 +211,7 @@ const RoundEditor = {
 // ---------- 라운드 순서 바꾸기 ----------
 // 번호를 잡고 끈다. 끄는 줄은 그대로 두고 이웃한 줄을 반대쪽으로 옮긴다. (끄는 줄을 옮기면 터치가 끊긴다)
 const RoundDrag = {
-  EDGE: 60,          // 화면 위아래 끝에서 이만큼 안에 있으면 저절로 스크롤된다
+  EDGE: 60,          // 목록 위아래 끝에 가까우면 저절로 스크롤된다
   row: null,         // 끄는 동안과 저장하는 동안에는 표를 다시 그리지 않는다
   isSaving: false,
 
@@ -239,7 +239,13 @@ const RoundDrag = {
   },
 
   step() {
-    if (this.y < this.EDGE) window.scrollBy(0, -8);
+    const list = $('adminRoundList');
+    const { top, bottom } = list.getBoundingClientRect();
+    const visibleTop = Math.max(0, top), visibleBottom = Math.min(window.innerHeight, bottom);
+    const edge = Math.min(this.EDGE, (visibleBottom - visibleTop) / 3);
+    if (edge > 0 && this.y < visibleTop + edge && list.scrollTop > 0) list.scrollBy(0, -8);
+    else if (edge > 0 && this.y > visibleBottom - edge && list.scrollTop + list.clientHeight < list.scrollHeight) list.scrollBy(0, 8);
+    else if (this.y < this.EDGE) window.scrollBy(0, -8);
     else if (this.y > window.innerHeight - this.EDGE) window.scrollBy(0, 8);
     this.place();
     this.frame = requestAnimationFrame(() => this.step());
@@ -415,6 +421,7 @@ function renderArchives() {
 function render() {
   if (!isAdmin || !myName) return;
   Stage.render();
+  $('onlineArea').hidden = view.show.game?.phase === 'recruiting';
   $('ceremonySpeed').value = String(Rounds.ceremonySpeedOf(view.show));
   renderControls();
   renderRounds();
@@ -562,6 +569,34 @@ $('gateForm').addEventListener('submit', async event => {
     $('gateError').textContent = explainError(error);
   }
 });
+
+const narrowAdmin = window.matchMedia('(max-width: 899px)');
+let isAdminChatSelected = true;
+function showAdminSidebar() {
+  $('adminChatTab').setAttribute('aria-pressed', isAdminChatSelected);
+  $('adminManageTab').setAttribute('aria-pressed', !isAdminChatSelected);
+  $('adminChat').hidden = narrowAdmin.matches && !isAdminChatSelected;
+  $('adminManagement').hidden = narrowAdmin.matches && isAdminChatSelected;
+}
+$('adminChatTab').addEventListener('click', () => {
+  isAdminChatSelected = true;
+  showAdminSidebar();
+});
+$('adminManageTab').addEventListener('click', () => {
+  isAdminChatSelected = false;
+  showAdminSidebar();
+});
+narrowAdmin.addEventListener('change', showAdminSidebar);
+showAdminSidebar();
+
+function showAdminArchive(isArchive) {
+  $('adminRoundsTab').setAttribute('aria-pressed', !isArchive);
+  $('adminArchiveTab').setAttribute('aria-pressed', isArchive);
+  $('adminRounds').hidden = isArchive;
+  $('adminArchive').hidden = !isArchive;
+}
+$('adminRoundsTab').addEventListener('click', () => showAdminArchive(false));
+$('adminArchiveTab').addEventListener('click', () => showAdminArchive(true));
 
 $('roundForm').addEventListener('submit', async event => {
   event.preventDefault();

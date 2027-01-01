@@ -117,44 +117,21 @@
         <button class="dark">추가</button>
         <datalist id="onlineNames"></datalist>
       </form>
-    </div>
-    <div>
-      <section>
-        <h2>라운드와 당첨자</h2>
-        <p id="winnerCount" class="summary"></p>
-        <form id="roundForm" class="round-form">
-          <div class="number"><label for="newNo">번호</label><input id="newNo" type="number" min="1" max="9999" step="1" required></div>
-          <div class="provider"><label for="newProvider">제공자(선택)</label><input id="newProvider" maxlength="20" autocomplete="off"></div>
-          <div class="grow"><label for="newPrize">경품</label><input id="newPrize" maxlength="40" autocomplete="off" required></div>
-          <div class="winners"><label for="newCount">당첨자</label><select id="newCount"></select></div>
-          <button class="dark">추가</button>
-        </form>
-        <div class="tabs">
-          <button id="tabRounds" type="button">라운드별</button>
-          <button id="tabPeople" type="button">사람별</button>
-        </div>
-        <div id="roundView">
-        <div class="table-scroll">
-          <table>
-            <thead><tr><th>번호</th><th>제공자</th><th>경품</th><th>당첨자</th><th></th></tr></thead>
-            <tbody id="roundRows"></tbody>
-          </table>
-        </div>
-        <p id="orderHint" class="hint" hidden>번호를 잡고 위아래로 끌면 진행 순서가 바뀝니다.</p>
-        <p id="noRounds" class="hint">라운드 번호와 경품을 추가하면 추첨을 시작할 수 있습니다.</p>
-        </div>
-        <div id="peopleView" hidden>
-          <ul id="peopleList" class="people"></ul>
-          <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
-        </div>
-      </section>
       <section id="onlineArea">
         <h2 id="onlineCount"></h2>
-        <ul id="onlineList" class="online"></ul>
+        <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
       </section>
-      <section class="chat">
-        <h2>채팅</h2>
-        <button id="clearChat" type="button" class="link">채팅 모두 지우기</button>
+    </div>
+    <div class="admin-sidebar">
+      <div class="tabs admin-mobile-tabs" role="group" aria-label="관리자 화면">
+        <button id="adminChatTab" type="button" aria-controls="adminChat" aria-pressed="true">채팅</button>
+        <button id="adminManageTab" type="button" aria-controls="adminManagement" aria-pressed="false">관리</button>
+      </div>
+      <section id="adminChat" class="chat" aria-labelledby="adminChatTitle">
+        <div class="admin-chat-heading">
+          <h2 id="adminChatTitle">채팅</h2>
+          <button id="clearChat" type="button" class="link">채팅 모두 지우기</button>
+        </div>
         <div class="chat-box">
           <ul id="chatList" class="chat-list" tabindex="0" aria-label="채팅 내용"></ul>
           <p id="chatEmpty" class="hint">첫 메시지를 남겨 보세요.</p>
@@ -172,15 +149,48 @@
           </div>
         </form>
       </section>
-      <section>
-        <h2>행사 기록</h2>
-        <form id="archiveForm" class="round-form">
-          <div class="grow"><label for="archiveTitle">행사 이름</label><input id="archiveTitle" maxlength="40" autocomplete="off" placeholder="예: 2026년 연모아 크리스마스" required></div>
-          <button class="dark">최종본 저장</button>
-        </form>
-        <p id="archiveHint" class="hint" role="status">기록을 불러오는 중입니다.</p>
-        <div id="archiveList"></div>
-      </section>
+      <div id="adminManagement" class="admin-management">
+        <div class="tabs" role="group" aria-label="관리 항목">
+          <button id="adminRoundsTab" type="button" aria-controls="adminRounds" aria-pressed="true">라운드 관리</button>
+          <button id="adminArchiveTab" type="button" aria-controls="adminArchive" aria-pressed="false">행사 기록</button>
+        </div>
+        <section id="adminRounds" aria-labelledby="adminRoundsTab">
+          <p id="winnerCount" class="summary"></p>
+          <form id="roundForm" class="round-form">
+            <div class="number"><label for="newNo">번호</label><input id="newNo" type="number" min="1" max="9999" step="1" required></div>
+            <div class="provider"><label for="newProvider">제공자(선택)</label><input id="newProvider" maxlength="20" autocomplete="off"></div>
+            <div class="grow"><label for="newPrize">경품</label><input id="newPrize" maxlength="40" autocomplete="off" required></div>
+            <div class="winners"><label for="newCount">당첨자</label><select id="newCount"></select></div>
+            <button class="dark">추가</button>
+          </form>
+          <div class="tabs">
+            <button id="tabRounds" type="button">라운드별</button>
+            <button id="tabPeople" type="button">사람별</button>
+          </div>
+          <div id="roundView">
+            <div id="adminRoundList" class="table-scroll" tabindex="0" aria-label="라운드 목록">
+              <table>
+                <thead><tr><th>번호</th><th>제공자</th><th>경품</th><th>당첨자</th><th></th></tr></thead>
+                <tbody id="roundRows"></tbody>
+              </table>
+            </div>
+            <p id="orderHint" class="hint" hidden>번호를 잡고 위아래로 끌면 진행 순서가 바뀝니다.</p>
+            <p id="noRounds" class="hint">라운드 번호와 경품을 추가하면 추첨을 시작할 수 있습니다.</p>
+          </div>
+          <div id="peopleView" tabindex="0" aria-label="사람별 당첨자" hidden>
+            <ul id="peopleList" class="people"></ul>
+            <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
+          </div>
+        </section>
+        <section id="adminArchive" aria-labelledby="adminArchiveTab" hidden>
+          <form id="archiveForm" class="round-form">
+            <div class="grow"><label for="archiveTitle">행사 이름</label><input id="archiveTitle" maxlength="40" autocomplete="off" placeholder="예: 2026년 연모아 크리스마스" required></div>
+            <button class="dark">최종본 저장</button>
+          </form>
+          <p id="archiveHint" class="hint" role="status">기록을 불러오는 중입니다.</p>
+          <div id="archiveList" tabindex="0" aria-label="저장된 행사 기록"></div>
+        </section>
+      </div>
     </div>
   </main>
   <dialog id="editDialog" class="edit" aria-labelledby="editTitle">

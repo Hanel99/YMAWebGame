@@ -356,7 +356,11 @@ const JoinList = {
 // ---------- 진행 화면 (관전, 관리자 공통) ----------
 const LobbyUI = {
   sending: false,
+  collapsed: false,
   start() {
+    this.collapsed = localStorage.getItem('draw-lobby-controls-hidden') === '1';
+    $('hideLobbyControls').addEventListener('click', () => this.setCollapsed(true));
+    $('showLobbyControls').addEventListener('click', () => this.setCollapsed(false));
     $('lobbyControls').querySelectorAll('[data-lobby-action]').forEach(button => button.addEventListener('click', async () => {
       if (this.sending) return;
       const busy = Lobby.busyPeople(view.lobbyActions, store.now());
@@ -382,9 +386,22 @@ const LobbyUI = {
       finally { this.sending = false; }
     }));
   },
+  setCollapsed(isCollapsed) {
+    this.collapsed = isCollapsed;
+    localStorage.setItem('draw-lobby-controls-hidden', isCollapsed ? '1' : '');
+    this.render(view.show.game);
+    const reopen = $('onlinePanel').contains($('onlineArea')) ? 'onlineTab' : 'showLobbyControls';
+    $(isCollapsed ? reopen : 'hideLobbyControls').focus({ preventScroll: isCollapsed });
+  },
   render(game) {
     const active = !game || ['recruiting', 'ready', 'picked'].includes(game.phase);
-    $('lobbyControls').hidden = !active;
+    const showReopen = active && this.collapsed;
+    const hideOnline = game?.phase === 'recruiting' && !$('onlinePanel').contains($('onlineArea'));
+    $('lobbyControls').hidden = !active || this.collapsed;
+    $('showLobbyControls').hidden = !showReopen;
+    // 모집 중 PC에서는 참가 현황에 접속자 이름이 이미 나온다.
+    $('onlineList').hidden = hideOnline;
+    $('onlineArea').hidden = hideOnline && !showReopen;
   }
 };
 
@@ -424,8 +441,6 @@ const Stage = {
 
     this.renderPeople(game);
     EntryPopup.update();
-    // 모집 중에는 참가 현황에 접속한 사람이 모두 나온다.
-    $('onlineArea').hidden = game?.phase === 'recruiting';
 
     Speech.render();
     Chat.render();
