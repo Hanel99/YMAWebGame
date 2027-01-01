@@ -421,7 +421,6 @@ function renderArchives() {
 function render() {
   if (!isAdmin || !myName) return;
   Stage.render();
-  $('onlineArea').hidden = view.show.game?.phase === 'recruiting';
   $('ceremonySpeed').value = String(Rounds.ceremonySpeedOf(view.show));
   renderControls();
   renderRounds();

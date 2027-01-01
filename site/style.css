@@ -71,9 +71,8 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .participants li { display: flex; align-items: baseline; gap: 8px; padding: 6px 12px; border-radius: var(--radius); background: #fff; border: 1px solid var(--line); }
 .participants .me { border-color: var(--ink); }
 .participants .winner { background: var(--gold); border-color: var(--gold); font-weight: 800; }
-.online { display: flex; flex-wrap: wrap; gap: 4px 16px; max-height: 104px; overflow-y: auto; }
-.viewer .online { align-content: start; max-height: calc(2lh + 4px); }
-.viewer .online > li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.online { display: flex; flex-wrap: wrap; align-content: start; gap: 4px 16px; max-height: calc(2lh + 4px); overflow-y: auto; }
+.online > li { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 /* 모집 중 참가 현황 */
 .participants small { font-size: 12px; font-weight: 700; }
@@ -118,7 +117,7 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 /* 당첨자의 채팅 입력창. 노란 테두리를 두르고 윗줄에 설명을 붙인다. 채팅이 화면 밖에 있어도 알아채도록 화면 아래에 붙여 둔다. */
 .chat-form .grow { position: relative; }
 #speechOn { padding: 0; font-size: 14px; }
-.chat-form.speaking { position: fixed; z-index: 3; right: 8px; bottom: 8px; width: min(560px, calc(100vw - 16px)); overflow: hidden; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; box-shadow: 0 6px 18px #1d2b3a33; animation: speaking .7s ease-out 3; }
+.chat-form.speaking { overflow: hidden; border: 2px solid var(--gold); border-radius: var(--radius); background: #fff8e6; animation: speaking .7s ease-out 3; }
 .speaking .round-form { padding: 8px; }
 .speaking .reactions { margin: 0; padding: 8px 8px 0; }
 .speech-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 4px 4px 4px 12px; background: var(--gold); font-size: 14px; font-weight: 700; line-height: 1.35; }
@@ -130,8 +129,6 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 .speech-count { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); color: var(--muted); font-size: 12px; font-variant-numeric: tabular-nums; pointer-events: none; }
 .speech-count.over { color: #a12616; font-weight: 700; }
 @keyframes speaking { 50% { box-shadow: 0 0 0 6px #f4b94280; } }
-body:has(.speaking) { padding-bottom: 180px; }
-body:has(.speaking) .toast { bottom: 180px; }
 #clearSpeech { justify-self: start; }
 
 /* 표 */
@@ -168,9 +165,9 @@ tr.current td { background: #fff4d9; }
 .viewer { max-width: 620px; display: grid; gap: 24px; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
 .viewer > .viewer-game { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
+.live-viewer > .viewer-game { grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
-body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 180px; }
 body:has(> .viewer) > header { min-height: 81px; }
 body > .viewer { flex: 1 0 auto; width: 100%; grid-template-rows: auto 1fr; }
 body:has(> .viewer) > :is(header, .notice) { width: 100%; }
@@ -181,12 +178,13 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer .chat { flex: 1 0 auto; }
 .viewer .chat-box { flex: 1 0 260px; }
 .viewer .chat-list { position: absolute; inset: 0; height: auto; }
+.live-viewer .chat { flex: 0 0 auto; }
+.live-viewer .chat-box { flex: 0 0 clamp(160px, 34dvh, 360px); }
 .lobby-controls { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 .lobby-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .lobby-heading h2 { margin-bottom: 0; }
 .online-heading { margin-bottom: 8px; }
 .online-heading button { font-size: 14px; }
-.online-heading:has(+ .online[hidden]) { margin-bottom: 0; }
 .lobby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lobby-actions button { min-width: 0; min-height: 40px; padding: 4px; font-size: 14px; }
 @media (max-width: 899px) {
@@ -197,7 +195,6 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
   #hideLobbyControls::before { content: '−'; }
   .lobby-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
   .lobby-actions button { min-height: 34px; padding: 0; font-size: 18px; line-height: 1; touch-action: manipulation; }
-  #onlinePanel .online { max-height: none; }
   .viewer > .viewer-game {
     position: sticky;
     z-index: 4;
@@ -207,11 +204,15 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
     padding-bottom: 8px;
     background: var(--paper);
   }
-  .viewer-game:has(.entry:not([hidden]), .stage-field > #participantArea) { min-height: min(260px, 75dvh); }
-  .viewer:has(.ceremony:not([hidden])) { gap: 10px; }
-  .viewer-game:has(.ceremony:not([hidden])) { height: clamp(205px, calc(100dvh - 410px), 320px); }
-  .viewer:has(.ceremony:not([hidden])) .chat-box { flex-basis: clamp(88px, 17dvh, 150px); }
+  body > .live-viewer { grid-template-rows: auto auto 1fr; }
+  .live-viewer > .viewer-game { display: contents; }
   .viewer .stage { height: 100%; padding: 8px 10px; overflow: hidden; }
+  .live-viewer .stage {
+    position: sticky;
+    top: env(safe-area-inset-top, 0px);
+    z-index: 4;
+    height: clamp(260px, 40dvh, 420px);
+  }
   .viewer .stage .round-title { font-size: 14px; line-height: 1.2; }
   .viewer .stage .round-title strong { font-size: 18px; }
   .viewer .stage-field { margin-top: 6px; }
@@ -224,8 +225,6 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
   body:has(> .viewer) header { max-width: 1480px; padding-right: 40px; }
   .viewer .stage-field { min-height: 280px; }
   .viewer .chat-box { flex-basis: 160px; }
-  .viewer .chat-form.speaking { position: sticky; z-index: 2; right: auto; bottom: 0; width: auto; box-shadow: none; }
-  body:has(> .viewer:not([hidden]) .speaking) { padding-bottom: 16px; }
 }
 /* 화면이 너무 낮지 않으면 페이지를 화면 높이에 고정해 스크롤을 없앤다. 오른쪽 내용이 넘칠 때만 오른쪽 안에서 스크롤된다. */
 @media (min-width: 900px) and (min-height: 520px) {
@@ -241,15 +240,15 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .drawer-panel th, .drawer-panel td { padding-inline: 7px; font-size: 14px; }
 .drawer-panel .won b { font-size: 15px; }
 .drawer-panel { height: 100%; padding: 20px 16px; overflow-y: auto; grid-template-columns: minmax(0, 1fr); background: var(--paper); border-left: 1px solid var(--line); display: grid; gap: 10px; align-content: start; }
-.drawer-tabs { position: absolute; right: 100%; top: 88px; display: grid; gap: 4px; }
-.drawer-tab { width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
+.drawer-tab { position: absolute; right: 100%; top: 88px; width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
 .drawer-tab:hover:not(:disabled) { background: #e5a92f; }
-.online-tab { display: none; background: var(--felt); border-color: var(--felt); color: #fff; }
-.online-tab:hover:not(:disabled) { background: #174743; }
-@media (max-width: 899px) { .online-tab { display: block; } }
 @media (min-width: 1400px) { .drawer-open { padding-right: 416px; } }
 
 /* 관리자 */
+.admin-game .round-title { min-height: 3.65rem; }
+.admin-game .stage .message { min-height: 2lh; }
+.admin-actions { min-height: 48px; }
+.admin-actions .reveal-actions { display: contents; }
 .columns > .admin-sidebar { gap: 16px; }
 .admin-sidebar > .admin-mobile-tabs { margin-bottom: 0; }
 .admin-chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 4px; }
@@ -260,9 +259,21 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .admin-management #roundView { overflow: visible; }
 .admin-management :is(#adminRoundList, #peopleView, #archiveList) { min-height: 0; max-height: min(52dvh, 480px); overflow: auto; overscroll-behavior: contain; }
 @media (min-width: 900px) {
-  #content.columns { max-width: 1600px; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); }
+  #content.columns {
+    max-width: 1600px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr);
+    grid-template-rows: min-content auto;
+    row-gap: 24px;
+  }
   body:has(> #content.columns) header { max-width: 1600px; }
+  .admin-game { grid-area: 1 / 1; }
+  .admin-game-options { grid-area: 2 / 1; }
+  .admin-sidebar { grid-area: 1 / 2 / span 2; }
   .admin-sidebar > .admin-mobile-tabs { display: none; }
+}
+@media (max-width: 899px) {
+  .admin-actions { flex-wrap: nowrap; }
+  .admin-actions button { flex: 1 1 0; min-width: 0; padding: 0 4px; font-size: 14px; }
 }
 @media (min-width: 900px) and (min-height: 700px) {
   .columns > .admin-sidebar {
@@ -275,9 +286,6 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 }
 @media (min-width: 900px) and (max-width: 1180px) { .columns .row-actions { flex-direction: column; } }
 .controls { display: grid; gap: 14px; }
-/* 결과를 공개할 때라는 알림. 게임 화면 왼쪽 위 모서리에 걸치고, 스크롤해도 화면 안에 남는다 */
-.reveal-call { position: sticky; z-index: 2; top: 30px; bottom: 40px; height: 0; margin: 0 0 -24px 12px; }
-.reveal-actions { position: absolute; top: -24px; left: 0; display: flex; gap: 6px; }
 .reveal-actions button { min-height: 40px; padding: 0 12px; border: 2px solid var(--ink); white-space: nowrap; box-shadow: 0 4px 14px #1d2b3a55; }
 .reveal-actions button.reveal-result {
   background: linear-gradient(180deg, #fff1a7, var(--gold) 62%, #e8a324) left / var(--reveal-fill, 100%) 100% no-repeat #fff9eb;
@@ -287,6 +295,7 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .reveal-result span { display: inline-block; min-width: 3ch; margin-left: 2px; font-variant-numeric: tabular-nums; }
 @keyframes reveal-call { 50% { box-shadow: 0 3px 16px #f4b942bb; } }
 /* 게임 테스트 */
+.viewer #message { min-height: 2lh; }
 .test-buttons, .test-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
 .test-pair { gap: 12px 8px; align-items: end; }
 .test-sounds { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
@@ -351,8 +360,8 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .field-label { font-weight: 700; font-size: 14px; }
 .edit-winners { display: grid; gap: 6px; }
 
-/* 게임 화면의 참가 확인과 확정 명단 */
-.stage-field > :is(.entry, #participantArea) {
+/* 게임 화면의 참가 확인 */
+.stage-field > .entry {
   position: absolute;
   z-index: 1;
   left: 50%;
@@ -377,23 +386,8 @@ button.handle::before { content: ''; flex: none; width: 8px; height: 14px; backg
 .entry-time .hint { font-size: 12px; font-variant-numeric: tabular-nums; min-width: 56px; text-align: right; }
 .bar { flex: 1; height: 6px; border-radius: 4px; background: #d6dfe6; overflow: hidden; }
 .bar span { display: block; height: 100%; background: var(--red); }
-.stage-field > #participantArea {
-  top: 6px;
-  transform: translateX(-50%);
-  display: flex;
-  flex-direction: column;
-  width: max-content;
-  max-width: min(360px, calc(100% - 16px));
-  max-height: min(45%, 140px);
-  padding: 6px 10px;
-}
-.stage-field #participantCount { margin-bottom: 4px; font-size: 15px; }
-.stage-field #participants { justify-content: center; min-height: 0; padding: 2px; overscroll-behavior: contain; }
-.stage-field #participants li { align-items: center; padding: 3px 8px; font-size: 14px; }
-.stage-field #participants .remove:not([hidden]) { margin-right: -4px; }
 
 /* 마지막 라운드 뒤에 보여 주는 시상식 */
-#content.viewer:has(.ceremony:not([hidden])) .chat { order: -1; }
 .ceremony {
   position: absolute;
   z-index: 2;

@@ -24,7 +24,7 @@
       <button class="primary">입장</button>
     </form>
   </main>
-  <main id="content" class="viewer" hidden>
+  <main id="content" class="viewer live-viewer" hidden>
     <div class="viewer-game">
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
@@ -67,28 +67,15 @@
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
+      <section id="onlineArea">
+        <div class="lobby-heading online-heading">
+          <h2 id="onlineCount"></h2>
+          <button id="showLobbyControls" class="link" type="button" aria-controls="lobbyControls" aria-expanded="false" hidden>로비에서 놀기 다시 열기</button>
+        </div>
+        <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
+      </section>
     </div>
     <div class="viewer-side">
-      <section id="lobbyControls" class="lobby-controls" hidden aria-label="로비에서 놀기">
-        <div class="lobby-heading">
-          <h2>로비에서 놀기</h2>
-          <button id="hideLobbyControls" class="link" type="button" aria-label="로비에서 놀기 숨기기"><span class="lobby-label">숨기기</span></button>
-        </div>
-        <div class="lobby-actions">
-          <button type="button" data-lobby-action="fart" aria-label="방구뀌기"><span class="lobby-label">방구뀌기 </span>💨</button>
-          <button type="button" data-lobby-action="wave" aria-label="인사하기"><span class="lobby-label">인사하기 </span>👋</button>
-          <button type="button" data-lobby-action="run" aria-label="뛰기"><span class="lobby-label">뛰기 </span>🏃</button>
-          <button type="button" data-lobby-action="rps" data-targeted aria-label="가위바위보"><span class="lobby-label">가위바위보 </span>✊</button>
-          <button type="button" data-lobby-action="bonk" data-targeted aria-label="장난치고 도망"><span class="lobby-label">장난치고 도망 </span>💫</button>
-          <button type="button" data-lobby-action="handshake" data-targeted aria-label="악수하기"><span class="lobby-label">악수하기 </span>🤝</button>
-        </div>
-      </section>
-      <div id="participantDock" hidden>
-        <section id="participantArea" hidden>
-          <h2 id="participantCount"></h2>
-          <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
-        </section>
-      </div>
       <section class="chat">
         <h2>채팅</h2>
         <div class="chat-box">
@@ -109,23 +96,30 @@
           </div>
         </form>
       </section>
-      <section id="onlineArea">
-        <div class="lobby-heading online-heading">
-          <h2 id="onlineCount"></h2>
-          <button id="showLobbyControls" class="link" type="button" aria-controls="lobbyControls" aria-expanded="false" hidden>로비에서 놀기 다시 열기</button>
+      <section id="lobbyControls" class="lobby-controls" hidden aria-label="로비에서 놀기">
+        <div class="lobby-heading">
+          <h2>로비에서 놀기</h2>
+          <button id="hideLobbyControls" class="link" type="button" aria-label="로비에서 놀기 숨기기"><span class="lobby-label">숨기기</span></button>
         </div>
-        <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
+        <div class="lobby-actions">
+          <button type="button" data-lobby-action="fart" aria-label="방구뀌기"><span class="lobby-label">방구뀌기 </span>💨</button>
+          <button type="button" data-lobby-action="wave" aria-label="인사하기"><span class="lobby-label">인사하기 </span>👋</button>
+          <button type="button" data-lobby-action="run" aria-label="뛰기"><span class="lobby-label">뛰기 </span>🏃</button>
+          <button type="button" data-lobby-action="rps" data-targeted aria-label="가위바위보"><span class="lobby-label">가위바위보 </span>✊</button>
+          <button type="button" data-lobby-action="bonk" data-targeted aria-label="장난치고 도망"><span class="lobby-label">장난치고 도망 </span>💫</button>
+          <button type="button" data-lobby-action="handshake" data-targeted aria-label="악수하기"><span class="lobby-label">악수하기 </span>🤝</button>
+        </div>
+      </section>
+      <section id="participantArea" hidden>
+        <h2 id="participantCount"></h2>
+        <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
       </section>
     </div>
   </main>
   <aside id="drawer" class="drawer" hidden>
-    <div class="drawer-tabs">
-      <button id="drawerTab" type="button" class="drawer-tab" aria-controls="drawerPanel">당첨자 <b id="drawerCount">0</b></button>
-      <button id="onlineTab" type="button" class="drawer-tab online-tab" aria-controls="onlinePanel">접속 <b id="onlineTabCount">0</b></button>
-    </div>
+    <button id="drawerTab" type="button" class="drawer-tab" aria-controls="drawerPanel">당첨자 <b id="drawerCount">0</b></button>
     <div id="drawerPanel" class="drawer-panel">
       <h2>당첨자 모아보기</h2>
-      <p id="winnerCount" class="hint"></p>
       <button id="viewCeremony" type="button" class="small" hidden>전체 결과 보기</button>
         <div class="tabs">
           <button id="tabRounds" type="button">라운드별</button>
@@ -143,7 +137,6 @@
           <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
         </div>
     </div>
-    <div id="onlinePanel" class="drawer-panel" hidden></div>
   </aside>
   <p id="toast" class="toast" role="alert"></p>
 

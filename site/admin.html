@@ -30,35 +30,8 @@
     </form>
   </main>
   <main id="content" class="columns" hidden>
-    <div>
-      <section class="controls">
-        <ol id="steps" class="steps"><li>선물 공개</li><li>참가자 모집</li><li>게임 선정</li><li>게임 시작</li><li>당첨자 발표</li></ol>
-        <fieldset id="gameArea" class="games" hidden>
-          <legend>추첨 게임</legend>
-          <div id="gameList"></div>
-          <p id="gameHint" class="hint" role="status"></p>
-        </fieldset>
-        <div class="actions">
-          <button id="draw" type="button" class="primary">게임 시작</button>
-          <button id="pickGame" type="button">게임 선정</button>
-          <button id="openGift" type="button" class="primary">선물 공개</button>
-          <button id="recruit" type="button">참가자 모집</button>
-          <button id="next" type="button" class="primary">다음 라운드</button>
-          <button id="showCeremony" type="button" class="primary" hidden>전체 결과 보기</button>
-          <button id="abort" type="button">중단</button>
-        </div>
-        <label class="check"><input id="xmas" type="checkbox"><span>크리스마스 분위기 <span class="hint">기본 게임에 눈, 산타 모자, 선물 상자를 더합니다. 모든 화면에 함께 적용됩니다</span></span></label>
-        <div id="speedArea" hidden>
-          <p id="speedLabel" class="speed-label">재생 속도 <span class="hint">모든 화면에 함께 적용됩니다</span></p>
-          <div id="speeds" class="tabs speeds" role="group" aria-labelledby="speedLabel"></div>
-        </div>
-      </section>
-      <div id="revealCall" class="reveal-call" hidden>
-        <div class="reveal-actions" role="group" aria-label="결과 공개">
-          <button id="reveal" class="reveal-result" type="button">결과 보기 <span id="revealSeconds"></span></button>
-          <button id="extendReveal" type="button" title="남은 시간을 다시 10초로 설정">시간 연장</button>
-        </div>
-      </div>
+    <div class="admin-game">
+      <ol id="steps" class="steps"><li>선물 공개</li><li>참가자 모집</li><li>게임 선정</li><li>게임 시작</li><li>당첨자 발표</li></ol>
       <section class="stage">
         <p class="round-title"><span id="roundNo"></span> <strong id="roundPrize"></strong></p>
         <div id="stageField" class="stage-field">
@@ -104,23 +77,23 @@
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
-      <div id="reactions" class="reactions" role="group" aria-label="이모지 반응" hidden></div>
-      <button id="clearSpeech" type="button" class="small" hidden>당첨자의 한마디 지우기</button>
-      <div id="participantDock" hidden>
-        <section id="participantArea" hidden>
-          <h2 id="participantCount"></h2>
-          <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
-        </section>
-      </div>
-      <form id="addPersonForm" class="round-form" hidden>
-        <div class="grow"><label for="personName">참가자 직접 추가</label><input id="personName" list="onlineNames" maxlength="10" autocomplete="off" placeholder="접속자를 고르거나 이름 입력" required></div>
-        <button class="dark">추가</button>
-        <datalist id="onlineNames"></datalist>
-      </form>
       <section id="onlineArea">
         <h2 id="onlineCount"></h2>
         <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
       </section>
+      <div class="actions admin-actions">
+        <div id="revealCall" class="reveal-actions" role="group" aria-label="결과 공개" hidden>
+          <button id="reveal" class="reveal-result" type="button">결과 보기 <span id="revealSeconds"></span></button>
+          <button id="extendReveal" type="button" title="남은 시간을 다시 10초로 설정">시간 연장</button>
+        </div>
+        <button id="draw" type="button" class="primary">게임 시작</button>
+        <button id="pickGame" type="button">게임 선정</button>
+        <button id="openGift" type="button" class="primary">선물 공개</button>
+        <button id="recruit" type="button">참가자 모집</button>
+        <button id="next" type="button" class="primary">다음 라운드</button>
+        <button id="showCeremony" type="button" class="primary" hidden>전체 결과 보기</button>
+        <button id="abort" type="button">중단</button>
+      </div>
     </div>
     <div class="admin-sidebar">
       <div class="tabs admin-mobile-tabs" role="group" aria-label="관리자 화면">
@@ -191,6 +164,31 @@
           <div id="archiveList" tabindex="0" aria-label="저장된 행사 기록"></div>
         </section>
       </div>
+    </div>
+    <div class="admin-game-options">
+      <section class="controls">
+        <fieldset id="gameArea" class="games" hidden>
+          <legend>추첨 게임</legend>
+          <div id="gameList"></div>
+          <p id="gameHint" class="hint" role="status"></p>
+        </fieldset>
+        <label class="check"><input id="xmas" type="checkbox"><span>크리스마스 분위기 <span class="hint">기본 게임에 눈, 산타 모자, 선물 상자를 더합니다. 모든 화면에 함께 적용됩니다</span></span></label>
+        <div id="speedArea" hidden>
+          <p id="speedLabel" class="speed-label">재생 속도 <span class="hint">모든 화면에 함께 적용됩니다</span></p>
+          <div id="speeds" class="tabs speeds" role="group" aria-labelledby="speedLabel"></div>
+        </div>
+      </section>
+      <div id="reactions" class="reactions" role="group" aria-label="이모지 반응" hidden></div>
+      <button id="clearSpeech" type="button" class="small" hidden>당첨자의 한마디 지우기</button>
+      <section id="participantArea" hidden>
+        <h2 id="participantCount"></h2>
+        <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
+      </section>
+      <form id="addPersonForm" class="round-form" hidden>
+        <div class="grow"><label for="personName">참가자 직접 추가</label><input id="personName" list="onlineNames" maxlength="10" autocomplete="off" placeholder="접속자를 고르거나 이름 입력" required></div>
+        <button class="dark">추가</button>
+        <datalist id="onlineNames"></datalist>
+      </form>
     </div>
   </main>
   <dialog id="editDialog" class="edit" aria-labelledby="editTitle">
