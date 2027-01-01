@@ -25,6 +25,9 @@ function render() {
   const rounds = Rounds.sorted(view.show);
   $('viewCeremony').hidden = !view.show.ceremonyAt || !Rounds.isComplete(view.show);
   $('drawerCount').textContent = rounds.reduce((sum, round) => sum + Rounds.winnersOf(round).length, 0);
+  $('onlineTabCount').textContent = view.online.length;
+  $('onlineTab').setAttribute('aria-label', $('onlineCount').textContent);
+  if (drawerView === 'online') renderOnlineDrawer();
   // 아직 뽑지 않은 경품은 미리 알 수 없게 당첨된 라운드만 보여 준다.
   const won = rounds.filter(round => round.winner);
   $('noRounds').hidden = won.length > 0;
@@ -32,26 +35,40 @@ function render() {
     make('td', 'no', String(round.no)), make('td', '', round.provider || '-'), make('td', '', prizeLabel(round)), makeWinnerCell(round))));
 }
 
-// 오른쪽 당첨자 서랍. 펼친 상태를 기억한다.
-function setDrawer(isOpen) {
-  document.body.classList.toggle('drawer-open', isOpen);
-  $('drawerPanel').inert = !isOpen;
-  $('drawerTab').setAttribute('aria-expanded', isOpen);
-  localStorage.setItem('draw-drawer', isOpen ? '1' : '');
+function renderOnlineDrawer() {
+  $('onlinePanelTitle').textContent = $('onlineCount').textContent;
+  $('onlineDrawerList').replaceChildren(...Array.from($('onlineList').children, item => item.cloneNode(true)));
 }
-const isDrawerOpen = () => document.body.classList.contains('drawer-open');
-$('drawerTab').addEventListener('click', () => setDrawer(!isDrawerOpen()));
+
+let drawerView = null;
+function setDrawer(panel) {
+  drawerView = panel;
+  document.body.classList.toggle('drawer-open', Boolean(panel));
+  $('drawerPanel').hidden = panel === 'online';
+  $('drawerPanel').inert = panel !== 'winners';
+  $('onlinePanel').hidden = panel !== 'online';
+  $('drawerTab').setAttribute('aria-expanded', panel === 'winners');
+  $('onlineTab').setAttribute('aria-expanded', panel === 'online');
+  if (panel === 'online') renderOnlineDrawer();
+  localStorage.setItem('draw-drawer', panel === 'winners' ? '1' : '');
+}
+$('drawerTab').addEventListener('click', () => setDrawer(drawerView === 'winners' ? null : 'winners'));
+$('onlineTab').addEventListener('click', () => setDrawer(drawerView === 'online' ? null : 'online'));
+window.matchMedia('(max-width: 899px)').addEventListener('change', event => {
+  if (!event.matches && drawerView === 'online') setDrawer(null);
+});
 $('viewCeremony').addEventListener('click', () => {
-  setDrawer(false);
+  setDrawer(null);
   Ceremony.open(false);
   $('ceremonyViewport').focus({ preventScroll: true });
 });
 window.addEventListener('keydown', event => {
-  if (event.key !== 'Escape' || !isDrawerOpen()) return;
-  setDrawer(false);
-  $('drawerTab').focus({ preventScroll: true });
+  if (event.key !== 'Escape' || !drawerView) return;
+  const tab = $(drawerView === 'online' ? 'onlineTab' : 'drawerTab');
+  setDrawer(null);
+  tab.focus({ preventScroll: true });
 });
-setDrawer(localStorage.getItem('draw-drawer') === '1');
+setDrawer(localStorage.getItem('draw-drawer') === '1' ? 'winners' : null);
 
 $('gateForm').addEventListener('submit', async event => {
   event.preventDefault();

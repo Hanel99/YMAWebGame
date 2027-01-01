@@ -68,16 +68,16 @@
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
       <section id="onlineArea">
-        <div class="lobby-heading online-heading">
-          <h2 id="onlineCount"></h2>
-          <button id="showLobbyControls" class="link" type="button" aria-controls="lobbyControls" aria-expanded="false" hidden>로비에서 놀기 다시 열기</button>
-        </div>
+        <h2 id="onlineCount"></h2>
         <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
       </section>
     </div>
     <div class="viewer-side">
       <section class="chat">
-        <h2>채팅</h2>
+        <div class="viewer-chat-heading">
+          <h2>채팅</h2>
+          <button id="showLobbyControls" class="link" type="button" aria-controls="lobbyControls" aria-expanded="false" hidden>로비에서 놀기 다시 열기</button>
+        </div>
         <div class="chat-box">
           <ul id="chatList" class="chat-list" tabindex="0" aria-label="채팅 내용"></ul>
           <p id="chatEmpty" class="hint">첫 메시지를 남겨 보세요.</p>
@@ -117,7 +117,10 @@
     </div>
   </main>
   <aside id="drawer" class="drawer" hidden>
-    <button id="drawerTab" type="button" class="drawer-tab" aria-controls="drawerPanel">당첨자 <b id="drawerCount">0</b></button>
+    <div class="drawer-tabs">
+      <button id="drawerTab" type="button" class="drawer-tab" aria-controls="drawerPanel">당첨자 <b id="drawerCount">0</b></button>
+      <button id="onlineTab" type="button" class="drawer-tab online-tab" aria-controls="onlinePanel">접속 <b id="onlineTabCount">0</b></button>
+    </div>
     <div id="drawerPanel" class="drawer-panel">
       <h2>당첨자 모아보기</h2>
       <button id="viewCeremony" type="button" class="small" hidden>전체 결과 보기</button>
@@ -137,6 +140,10 @@
           <p id="noWinners" class="hint">아직 당첨자가 없습니다.</p>
         </div>
     </div>
+    <section id="onlinePanel" class="drawer-panel" aria-labelledby="onlinePanelTitle" hidden>
+      <h2 id="onlinePanelTitle"></h2>
+      <ul id="onlineDrawerList" class="online" aria-labelledby="onlinePanelTitle"></ul>
+    </section>
   </aside>
   <p id="toast" class="toast" role="alert"></p>
 

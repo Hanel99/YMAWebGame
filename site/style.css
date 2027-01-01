@@ -183,8 +183,9 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .lobby-controls { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 .lobby-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .lobby-heading h2 { margin-bottom: 0; }
-.online-heading { margin-bottom: 8px; }
-.online-heading button { font-size: 14px; }
+.viewer-chat-heading { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 32px; margin-bottom: 4px; }
+.viewer-chat-heading h2 { margin-bottom: 0; }
+.viewer-chat-heading button { font-size: 14px; text-align: right; }
 .lobby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lobby-actions button { min-width: 0; min-height: 40px; padding: 4px; font-size: 14px; }
 @media (max-width: 899px) {
@@ -240,8 +241,13 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .drawer-panel th, .drawer-panel td { padding-inline: 7px; font-size: 14px; }
 .drawer-panel .won b { font-size: 15px; }
 .drawer-panel { height: 100%; padding: 20px 16px; overflow-y: auto; grid-template-columns: minmax(0, 1fr); background: var(--paper); border-left: 1px solid var(--line); display: grid; gap: 10px; align-content: start; }
-.drawer-tab { position: absolute; right: 100%; top: 88px; width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
+.drawer-tabs { position: absolute; right: 100%; top: 88px; display: grid; gap: 4px; }
+.drawer-tab { width: 40px; min-height: 0; padding: 14px 0; border-right: 0; border-radius: var(--radius) 0 0 var(--radius); writing-mode: vertical-rl; background: var(--gold); border-color: var(--gold); }
 .drawer-tab:hover:not(:disabled) { background: #e5a92f; }
+.online-tab { display: none; color: #fff; background: #245fa5; border-color: #245fa5; }
+.online-tab:hover:not(:disabled), .online-tab[aria-expanded="true"] { background: #194a86; }
+#onlineDrawerList { max-height: none; }
+@media (max-width: 899px) { .online-tab { display: block; } }
 @media (min-width: 1400px) { .drawer-open { padding-right: 416px; } }
 
 /* 관리자 */
