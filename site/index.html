@@ -2,7 +2,7 @@
 <html lang="ko">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width,initial-scale=1">
+  <meta name="viewport" content="width=device-width,initial-scale=1,interactive-widget=resizes-content">
   <title>경품 추첨</title>
   <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><circle cx='16' cy='16' r='15' fill='%23f4b942'/><circle cx='16' cy='16' r='8' fill='white'/></svg>">
   <link rel="stylesheet" href="style.css">
@@ -67,12 +67,32 @@
         <p id="stageMessage" class="message" role="status"></p>
         <p id="stageSpeech" class="stage-speech" role="status" hidden></p>
       </section>
-      <section id="onlineArea">
-        <h2 id="onlineCount"></h2>
-        <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
-      </section>
+      <div class="viewer-roster">
+        <section id="participantArea" hidden>
+          <h2 id="participantCount"></h2>
+          <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
+        </section>
+        <section id="onlineArea">
+          <h2 id="onlineCount"></h2>
+          <ul id="onlineList" class="online" tabindex="0" aria-labelledby="onlineCount"></ul>
+        </section>
+      </div>
     </div>
     <div class="viewer-side">
+      <section id="lobbyControls" class="lobby-controls" hidden aria-label="로비에서 놀기">
+        <div class="lobby-heading">
+          <h2>로비에서 놀기</h2>
+          <button id="hideLobbyControls" class="link" type="button" aria-label="로비에서 놀기 숨기기"><span class="lobby-label">숨기기</span></button>
+        </div>
+        <div class="lobby-actions">
+          <button type="button" data-lobby-action="fart" aria-label="방구뀌기"><span class="lobby-label">방구뀌기 </span>💨</button>
+          <button type="button" data-lobby-action="wave" aria-label="인사하기"><span class="lobby-label">인사하기 </span>👋</button>
+          <button type="button" data-lobby-action="run" aria-label="뛰기"><span class="lobby-label">뛰기 </span>🏃</button>
+          <button type="button" data-lobby-action="rps" data-targeted aria-label="가위바위보"><span class="lobby-label">가위바위보 </span>✊</button>
+          <button type="button" data-lobby-action="bonk" data-targeted aria-label="장난치고 도망"><span class="lobby-label">장난치고 도망 </span>💫</button>
+          <button type="button" data-lobby-action="handshake" data-targeted aria-label="악수하기"><span class="lobby-label">악수하기 </span>🤝</button>
+        </div>
+      </section>
       <section class="chat">
         <div class="viewer-chat-heading">
           <h2>채팅</h2>
@@ -95,24 +115,6 @@
             <button class="dark">보내기</button>
           </div>
         </form>
-      </section>
-      <section id="lobbyControls" class="lobby-controls" hidden aria-label="로비에서 놀기">
-        <div class="lobby-heading">
-          <h2>로비에서 놀기</h2>
-          <button id="hideLobbyControls" class="link" type="button" aria-label="로비에서 놀기 숨기기"><span class="lobby-label">숨기기</span></button>
-        </div>
-        <div class="lobby-actions">
-          <button type="button" data-lobby-action="fart" aria-label="방구뀌기"><span class="lobby-label">방구뀌기 </span>💨</button>
-          <button type="button" data-lobby-action="wave" aria-label="인사하기"><span class="lobby-label">인사하기 </span>👋</button>
-          <button type="button" data-lobby-action="run" aria-label="뛰기"><span class="lobby-label">뛰기 </span>🏃</button>
-          <button type="button" data-lobby-action="rps" data-targeted aria-label="가위바위보"><span class="lobby-label">가위바위보 </span>✊</button>
-          <button type="button" data-lobby-action="bonk" data-targeted aria-label="장난치고 도망"><span class="lobby-label">장난치고 도망 </span>💫</button>
-          <button type="button" data-lobby-action="handshake" data-targeted aria-label="악수하기"><span class="lobby-label">악수하기 </span>🤝</button>
-        </div>
-      </section>
-      <section id="participantArea" hidden>
-        <h2 id="participantCount"></h2>
-        <ol id="participants" class="participants" tabindex="0" aria-labelledby="participantCount"></ol>
       </section>
     </div>
   </main>

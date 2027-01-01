@@ -98,16 +98,17 @@ const FishingCup = {
         const bestOf = seat => bySeat[seat].reduce((best, fish) => fish.at <= t && fish.size > best ? fish.size : best, 0);
         const ranking = bySeat.map((_, seat) => ({ seat, best: bestOf(seat) })).filter(({ best }) => best > 0).sort((a, b) => b.best - a.best || a.seat - b.seat);
 
-        return GameKit.frame(ctx, w, h, '#2f7fa8', () => {
+        const { playW } = GameKit.rankingColumn(ctx, w, h);
+        const head = GameKit.frame(ctx, playW, h, '#2f7fa8', () => {
           // 물결
           ctx.strokeStyle = '#ffffff30';
           ctx.lineWidth = 2;
           for (let y = 18; y < h; y += 34) {
             ctx.beginPath();
-            for (let x = 0; x <= w; x += 14) ctx.lineTo(x, y + Math.sin(x / 32 + shownMs / 600 + y) * 4);
+            for (let x = 0; x < playW + 14; x += 14) ctx.lineTo(x, y + Math.sin(x / 32 + shownMs / 600 + y) * 4);
             ctx.stroke();
           }
-          const place = i => { const s = GameKit.grid(i, count, w - 8, h * 0.85, 1); return { x: 4 + s.x, y: h * 0.13 + s.y, size: Math.min(s.w * 0.62, s.h * 0.58, h * 0.24) }; };
+          const place = i => { const s = GameKit.grid(i, count, playW - 8, h * 0.85, 1); return { x: 4 + s.x, y: h * 0.13 + s.y, size: Math.min(s.w * 0.62, s.h * 0.58, h * 0.24) }; };
           const spots = bySeat.map((list, seat) => {
             const person = personAt[seat], spot = place(person), sway = Math.sin(shownMs / 500 + person * 1.7) * spot.size * 0.03;
             const last = list.findLast(fish => fish.at <= t), next = list.find(fish => fish.at > t);
@@ -151,26 +152,22 @@ const FishingCup = {
               ctx.strokeStyle = '#ffffffc0';
               ctx.stroke();
               GameTools.ball(ctx, floatX, floatY, Math.max(2, size * 0.04), '#ff5a46');
-              if (fight) GameTools.tag(ctx, '!', x + size * 0.15, y - size * 0.62, Math.max(14, size * 0.34), w, true);
+              if (fight) GameTools.tag(ctx, '!', x + size * 0.15, y - size * 0.62, Math.max(14, size * 0.34), playW, true);
             }
           }
-          for (const { person, x, y, size } of spots) if (!isGone(person)) GameTools.tag(ctx, participants[person].name, x, y + size * 0.55, Math.max(9, Math.min(18, size * 0.17)), w, count <= 12);
+          for (const { person, x, y, size } of spots) if (!isGone(person)) GameTools.tag(ctx, participants[person].name, x, y + size * 0.55, Math.max(9, Math.min(18, size * 0.17)), playW, count <= 12);
           for (const { x, y, size, caught, caughtMs } of spots) {
             if (!caught || isOver) continue;
             const up = smooth(caughtMs / 260), fishY = y + size * 0.3 - up * size * 0.92, textSize = Math.max(10, Math.min(24, size * 0.2));
             ctx.globalAlpha = clamp((this.SHOW_MS - caughtMs) / 250);
-            if (caught.junk >= 0) GameTools.tag(ctx, this.JUNK[caught.junk], x, fishY, textSize * 1.1, w, true);
+            if (caught.junk >= 0) GameTools.tag(ctx, this.JUNK[caught.junk], x, fishY, textSize * 1.1, playW, true);
             else {
               this.drawFish(ctx, x, fishY, size * (0.34 + Math.min(1, caught.size / 1200) * 0.85), caught.size, Math.sin(caughtMs / 60) * 0.18);
-              GameTools.tag(ctx, this.cm(caught.size), x, fishY - size * 0.2 - textSize * 0.4, textSize, w, true);
+              GameTools.tag(ctx, this.cm(caught.size), x, fishY - size * 0.2 - textSize * 0.4, textSize, playW, true);
             }
           }
           ctx.globalAlpha = 1;
 
-          // 오른쪽: 남은 시간과 순위
-          const left = Math.max(0, this.RUN_MS - t);
-          GameKit.ranking(ctx, w, h, ranking.map(({ seat, best }) => ({ name: participants[personAt[seat]].name, color: GameKit.color(personAt[seat]), score: this.cm(best) })), {
-            total: count, rows: h >= 420 ? 10 : 5, goal, title: isOver ? '끝!' : `${Math.ceil(left / 1000)}초`, titleSize: 26, titleColor: left < 6000 && !isOver && Math.sin(shownMs / 90) > 0 ? '#ff7a66' : '#fff' });
           // 1등이 바뀌면 크게 알린다. 여럿을 뽑으면 당첨권에 새로 든 사람을 알린다.
           let top = 0, news = null, before = -1, newsRank = 1;
           if (goal > 1) {
@@ -191,14 +188,19 @@ const FishingCup = {
           if (news) Sfx.events('ding', [news.at], t);
           if (news && !isOver) {
             const [, kind] = this.KINDS.find(([limit]) => news.size / 10 < limit);
-            GameKit.pop(ctx, w, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} ${newsRank}등!`, Math.min(w, h) * 0.065, t - news.at, 1700);
+            GameKit.pop(ctx, playW, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} ${newsRank}등!`, Math.min(playW, h) * 0.065, t - news.at, 1700);
           }
           if (!winners.length) return undefined;
-          GameTools.countdown(ctx, 0, 0, w, h, elapsed);
+          GameTools.countdown(ctx, 0, 0, playW, h, elapsed);
           const people = winners.map(winner => { const at = spots.find(({ person }) => person === winner); return { name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y + at.size * 0.24, size: at.size * 0.72 } }; });
-          return GameKit.finale(ctx, w, h, { ms: t - this.RUN_MS, isRevealed, revealedMs, people,
+          return GameKit.finale(ctx, playW, h, { ms: t - this.RUN_MS, isRevealed, revealedMs, people,
             carry: (big, i) => { const { best } = plan.winners[i]; this.drawFish(ctx, 0, -big * 1.24, big * 0.8, best); GameTools.text(ctx, this.cm(best), -big * 0.01, -big * 1.235, big * 0.1, '#fff'); } });
         });
+        // 오른쪽: 남은 시간과 순위
+        const left = Math.max(0, this.RUN_MS - t);
+        GameKit.ranking(ctx, w, h, ranking.map(({ seat, best }) => ({ name: participants[personAt[seat]].name, color: GameKit.color(personAt[seat]), score: this.cm(best) })), {
+          total: count, rows: h >= 420 ? 10 : 5, goal, title: isOver ? '끝!' : `${Math.ceil(left / 1000)}초`, titleSize: 26, titleColor: left < 6000 && !isOver && Math.sin(shownMs / 90) > 0 ? '#ff7a66' : '#fff' });
+        return head;
       }
     };
   }

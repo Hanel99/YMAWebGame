@@ -115,6 +115,11 @@ const GameKit = {
   //   list: 1등부터 [{ name, color, score, bar, fill, glow }]. score는 오른쪽에 쓸 글자, bar는 0~1로 차오르는 막대, fill과 glow는 줄의 바탕색과 번지는 빛. 이름과 색 말고는 없어도 된다
   //   total: 순위에 들 수 있는 사람 수. 아직 순위에 없는 줄은 '-'로 비워 둔다. rows: 보여 줄 줄 수, goal: 금색으로 쓸 당첨권
   rankingW(w) { return Math.max(110, Math.min(190, w * 0.27)); },
+  rankingColumn(ctx, w, h) {
+    const panelW = this.rankingW(w), panelX = w - panelW - 8;
+    GameTools.box(ctx, panelX, 4, panelW, h - 8, 8, '#122c31');
+    return { playW: panelX - 6, panelX, panelW };
+  },
   ranking(ctx, w, h, list, { total = list.length, rows = h >= 420 ? 5 : 3, goal = 1, title = '순위', titleSize = 13, titleColor = '#ffd36b', rowH = Math.max(18, Math.min(28, h * 0.04)), right = 8, y = 8, alpha = 1 } = {}) {
     const boxW = this.rankingW(w), x = w - boxW - right, count = Math.min(rows, total), titleH = titleSize * 1.5 + 4, boxH = titleH + rowH * count + 5, font = Math.min(14, rowH * 0.62);
     if (alpha <= 0) return y + boxH;

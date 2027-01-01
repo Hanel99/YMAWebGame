@@ -126,8 +126,6 @@ const FreezeGame = {
           Sfx.events('whistle', [chantMs], isFinal ? -1 : inRound);
           Sfx.events('out', [100], !isFinal && round.caught.length ? caughtMs : -1);
           if (!isLooking && t < finishMs) Sfx.step('tick', t > 0 ? k * 100 + Math.ceil(p ** bend * this.CHANT.length / 2) : 0);
-          const left = spots.filter(({ out }) => out < 0.3).length;
-          GameKit.badge(ctx, `남은 사람 ${left}명`);
           const big = Math.min(w * 0.065, h * 0.075, 44), textY = h * (0.1 + 0.68 * k / (rounds.length + 0.4) > 0.3 ? 0.9 : 0.42);
           if (t > 0 && t < finishMs) {
             if (isLooking) GameKit.pop(ctx, w, textY, caughtMs > 0 ? round.caught.length ? `${round.caught.length}명 탈락!` : '모두 통과!' : '멈춰!', big * 1.35, caughtMs > 0 ? caughtMs : inRound - chantMs);

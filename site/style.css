@@ -104,15 +104,10 @@ header:not(:has(#connection)) .sound { margin-left: auto; }
 #chatJump { position: absolute; bottom: 10px; left: 50%; transform: translateX(-50%); background: var(--ink); border-color: var(--ink); color: #fff; }
 .chat .round-form { margin-bottom: 0; }
 #clearChat { padding: 0; }
-/* 이모지 반응. 좁은 화면에서는 게임 화면을 보며 누를 수 있게 화면 아래에 붙여 둔다 */
+/* 이모지 반응 */
 .reactions { display: grid; grid-template-columns: repeat(9, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
 .reactions button { min-height: 40px; padding: 0; font-size: 20px; line-height: 1; touch-action: manipulation; }
 .reactions button:active { transform: scale(.88); }
-@media (max-width: 899px) {
-  .chat-form:not(.speaking) .reactions { position: fixed; z-index: 3; left: 8px; right: 8px; bottom: 8px; margin: 0; padding: 6px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; box-shadow: 0 6px 18px #1d2b3a33; }
-  body:has(.chat-form:not(.speaking) .reactions:not([hidden])), body:has(> .viewer:not([hidden]) .chat-form:not(.speaking) .reactions:not([hidden])) { padding-bottom: 76px; }
-  body:has(.chat-form:not(.speaking) .reactions:not([hidden])) .toast { bottom: 76px; }
-}
 
 /* 당첨자의 채팅 입력창. 노란 테두리를 두르고 윗줄에 설명을 붙인다. 채팅이 화면 밖에 있어도 알아채도록 화면 아래에 붙여 둔다. */
 .chat-form .grow { position: relative; }
@@ -166,6 +161,7 @@ tr.current td { background: #fff4d9; }
 .viewer > div { display: grid; grid-template-columns: minmax(0, 1fr); gap: 24px; align-content: start; min-width: 0; }
 .viewer > .viewer-game { grid-template-rows: minmax(0, 1fr); align-content: stretch; }
 .live-viewer > .viewer-game { grid-template-rows: minmax(0, 1fr) auto; gap: 12px; }
+.viewer-roster { display: grid; align-content: start; gap: 12px; }
 /* 화면 세로 길이에 맞춰 채팅창이 남는 칸을 채운다. 내용이 더 길면 채팅창은 최소 높이를 지키고 페이지가 스크롤된다. */
 body:has(> .viewer:not([hidden])) { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; padding-bottom: 16px; }
 body:has(> .viewer) > header { min-height: 81px; }
@@ -178,8 +174,9 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .viewer .chat { flex: 1 0 auto; }
 .viewer .chat-box { flex: 1 0 260px; }
 .viewer .chat-list { position: absolute; inset: 0; height: auto; }
-.live-viewer .chat { flex: 0 0 auto; }
-.live-viewer .chat-box { flex: 0 0 clamp(160px, 34dvh, 360px); }
+.live-viewer > .viewer-side { gap: 8px; }
+.live-viewer > .viewer-side > .chat { flex: 1 1 auto; }
+.live-viewer .chat-box { flex: 1 1 0; min-height: 64px; }
 .lobby-controls { display: grid; gap: 8px; padding: 12px; border: 1px solid var(--line); border-radius: var(--radius); background: #fff; }
 .lobby-heading { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 4px 8px; }
 .lobby-heading h2 { margin-bottom: 0; }
@@ -189,11 +186,8 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
 .lobby-actions { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 6px; }
 .lobby-actions button { min-width: 0; min-height: 40px; padding: 4px; font-size: 14px; }
 @media (max-width: 899px) {
-  .lobby-controls { grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px; padding: 4px; margin-right: 28px; }
-  .lobby-controls .lobby-heading { order: 1; }
-  .lobby-controls .lobby-heading h2, .lobby-label { display: none; }
-  #hideLobbyControls { min-width: 32px; padding: 0; text-decoration: none; }
-  #hideLobbyControls::before { content: '−'; }
+  .lobby-controls { gap: 4px; padding: 4px; }
+  .lobby-controls .lobby-heading, .lobby-label { display: none; }
   .lobby-actions { grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; }
   .lobby-actions button { min-height: 34px; padding: 0; font-size: 18px; line-height: 1; touch-action: manipulation; }
   .viewer > .viewer-game {
@@ -205,15 +199,35 @@ body:has(> .viewer) > :is(header, .notice) { width: 100%; }
     padding-bottom: 8px;
     background: var(--paper);
   }
-  body > .live-viewer { grid-template-rows: auto auto 1fr; }
-  .live-viewer > .viewer-game { display: contents; }
-  .viewer .stage { height: 100%; padding: 8px 10px; overflow: hidden; }
-  .live-viewer .stage {
-    position: sticky;
-    top: env(safe-area-inset-top, 0px);
-    z-index: 4;
-    height: clamp(260px, 40dvh, 420px);
+  body:has(> .live-viewer:not([hidden])) { height: 100dvh; padding-bottom: 0; }
+  body > .live-viewer {
+    --composer-space: calc(var(--composer-height, 62px) + var(--composer-bottom, 0px));
+    --game-min-height: 200px;
+    --participant-list-height: clamp(40px, 12dvh, 100px);
+    flex: 1 0 0;
+    min-height: calc(var(--game-min-height) + 145px + var(--composer-space));
+    gap: 8px;
+    grid-template-rows: minmax(var(--game-min-height), 1.25fr) minmax(137px, 1fr);
+    padding-bottom: var(--composer-space);
   }
+  body > .live-viewer:has(.entry:not([hidden])) {
+    --game-min-height: calc(216px + var(--participant-list-height) + 42px);
+  }
+  .live-viewer > .viewer-game { position: static; height: auto; min-height: 0; padding: 0; gap: 8px; grid-template-rows: minmax(0, 1fr); }
+  .live-viewer #onlineArea, .viewer-roster:has(> #participantArea[hidden]) { display: none; }
+  .viewer-roster .participants { max-height: var(--participant-list-height); }
+  .live-viewer .chat-box { margin-bottom: 0; }
+  .live-viewer .chat-form {
+    position: fixed;
+    inset: auto 0 var(--composer-bottom, 0px);
+    z-index: 4;
+    width: min(100%, 652px);
+    margin-inline: auto;
+    padding: 6px 16px max(8px, env(safe-area-inset-bottom, 0px));
+    background: var(--paper);
+  }
+  .live-viewer .chat-form.speaking { background: #fff8e6; }
+  .viewer .stage { height: 100%; padding: 8px 10px; overflow: hidden; }
   .viewer .stage .round-title { font-size: 14px; line-height: 1.2; }
   .viewer .stage .round-title strong { font-size: 18px; }
   .viewer .stage-field { margin-top: 6px; }

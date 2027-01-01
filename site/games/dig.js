@@ -133,7 +133,7 @@ GAMES.dig = Xmas.game({
     Sfx.events('ding', round.digs.filter(({ seat }) => round.found.includes(seat)).map(({ doneAt }) => doneAt), inRound);
     Sfx.events('out', round.digs.filter(({ seat }) => !round.found.includes(seat)).map(({ doneAt }) => doneAt), inRound);
     if (count > 1) Sfx.events('open', [1000], round.isLast ? openMs : -1);
-    GameKit.badge(ctx, round.isLast ? `마지막 상자 ${n}개` : `남은 사람 ${round.digs.filter(({ seat, doneAt }) => inRound < doneAt || round.found.includes(seat)).length}명`);
+    if (round.isLast) GameKit.badge(ctx, `마지막 상자 ${n}개`);
     if (round.isLast && count > 1) GameKit.pop(ctx, w, h * 0.08, '진짜 선물은 하나!', Math.min(w, h) * 0.085, t - plan.finishMs + 1500, t > plan.finishMs ? 0 : Infinity);
   }
 });

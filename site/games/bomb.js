@@ -173,10 +173,9 @@ const BombPass = {
             ctx.globalAlpha = 1;
           }
 
-          GameKit.badge(ctx, `남은 사람 ${isBoom ? round.left.length - round.victims.length : now.length}명`);
           if (round && t > 0) {
             const big = Math.min(w, h) * 0.12;
-            if (bombs.length) GameKit.badge(ctx, `폭탄 ${bombs.length}개`, 8, 40);
+            if (bombs.length) GameKit.badge(ctx, `폭탄 ${bombs.length}개`);
             if (isLast) GameKit.pop(ctx, w, h * 0.13, '마지막 두 명!', big * 0.8, inRound, this.GATHER_MS + 900);
             GameKit.pop(ctx, w, h * 0.5, '펑!', big * (isLast ? 2.4 : 1.7), boomMs, isLast ? 1000 : 700);
           }

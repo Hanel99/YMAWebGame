@@ -336,7 +336,8 @@ const InkBattle = {
         while (steps < targetSteps) { sim.step(); turn(); steps++; }
         const part = clamp(1 - (steps - simMs / STEP_MS));
 
-        const left = 4, top = 4, arenaW = w - 8, arenaH = h - 8;
+        const { playW, panelX: px, panelW } = GameKit.rankingColumn(ctx, w, h);
+        const left = 4, top = 4, arenaW = playW - left, arenaH = h - 8;
         const toX = x => left + x * arenaW, toY = y => top + y * arenaH;
         const base = Math.min(arenaW, arenaH);
         const size = Math.max(16, Math.min(44, base * (count <= 10 ? 0.115 : count <= 20 ? 0.095 : 0.075)));
@@ -451,11 +452,15 @@ const InkBattle = {
             carry: isClam ? big => this.drawClam(ctx, 0, -big * 1.18, big * 0.36, '#f4b942') : null
           });
         }
+        // 종료 연출은 경기장 안에서만 재생한다.
+        if (isOver) {
+          this.drawTapes(ctx, playW, h, isRevealed ? 1 : clamp((elapsed - endMs) / 700), isRevealed ? clamp(revealedMs / 700) : 0,
+            elapsed - endMs + (isRevealed ? revealedMs : 0));
+        }
         ctx.restore();
         ctx.globalAlpha = 1;
 
         // 오른쪽 순위: 많이 모은 순서로 다섯 명
-        const panelW = GameKit.rankingW(w), px = w - panelW - 8;
         const logRowH = 23, maxLogRows = h >= 400 ? 5 : 3;
         // 랭크 에어리어는 순위와 킬 로그 사이에 지금 점령한 사람을 보여 준다.
         const HOLD_COLOR = '#6b8a5c';   // 칸 색에 노란빛을 30%쯤 섞은 색
@@ -505,11 +510,6 @@ const InkBattle = {
           ctx.restore();
         }
 
-        // 싸움이 끝나는 순간 FINISH! 띠가 화면을 감고, 공개하면 걷힌다.
-        if (isOver) {
-          this.drawTapes(ctx, w, h, isRevealed ? 1 : clamp((elapsed - endMs) / 700), isRevealed ? clamp(revealedMs / 700) : 0,
-            elapsed - endMs + (isRevealed ? revealedMs : 0));
-        }
         return head;
       }
     };

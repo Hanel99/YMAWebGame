@@ -392,10 +392,10 @@ const LobbyUI = {
     this.render(view.show.game);
     $(isCollapsed ? 'showLobbyControls' : 'hideLobbyControls').focus({ preventScroll: isCollapsed });
   },
-  render(game) {
+  render(game, isMobile = false) {
     const active = !game || ['recruiting', 'ready', 'picked'].includes(game.phase);
-    $('lobbyControls').hidden = this.collapsed;
-    $('showLobbyControls').hidden = !this.collapsed;
+    $('lobbyControls').hidden = isMobile ? !active : this.collapsed;
+    $('showLobbyControls').hidden = isMobile || !this.collapsed;
     $('lobbyControls').querySelectorAll('[data-lobby-action]').forEach(button => { button.disabled = !active; });
   }
 };
@@ -424,7 +424,7 @@ const Stage = {
   overlay: null,
   makePersonButton: null,   // 관리자 페이지에서 참가자 옆에 붙이는 버튼
 
-  render() {
+  render({ showParticipantsDuringGame = true } = {}) {
     const { show, online, entries } = view;
     const game = show.game;
     const round = show.rounds[game ? game.roundId : show.currentId];
@@ -434,7 +434,7 @@ const Stage = {
     $('onlineList').replaceChildren(...online.map(p =>
       make('li', '', makeName('span', p.name, colorNumber(p.id)), (p.admin ? ' (관리자)' : '') + (p.id === store.me ? ' (나)' : ''))));
 
-    this.renderPeople(game);
+    this.renderPeople(game, showParticipantsDuringGame);
     EntryPopup.update();
 
     Speech.render();
@@ -458,12 +458,19 @@ const Stage = {
   isPrizeKnown(show, round) { return round !== this.giftRound(show) || this.giftMs(round) >= Gift.BURST_MS; },
   isGiftOpening(show) { const ms = this.giftMs(this.giftRound(show)); return ms > 0 && ms < Gift.END_MS; },
 
-  renderPeople(game) {
+  renderPeople(game, showParticipantsDuringGame) {
     const area = $('participantArea');
     const participants = game?.participants || [];
     const isRecruiting = game?.phase === 'recruiting';
-    area.hidden = !isRecruiting && participants.length === 0;
     const list = $('participants');
+    const isWaiting = game?.phase === 'ready' || game?.phase === 'picked';
+    area.hidden = !isRecruiting && (showParticipantsDuringGame ? participants.length === 0 : !isWaiting);
+    if (area.hidden) {
+      delete list.dataset.key;
+      delete list.joinedIds;
+      list.replaceChildren();
+      return;
+    }
     if (isRecruiting) {
       const people = JoinList.people(game);
       $('participantCount').textContent = JoinList.title(people);

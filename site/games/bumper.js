@@ -192,7 +192,6 @@ const BumperCars = {
 
           Sfx.events('bump', sim.bumps.map(({ at }) => at * 1000), sim.time * 1000);
           Sfx.events('fall', sim.feed.map(({ at }) => at * 1000), sim.time * 1000);
-          GameKit.badge(ctx, `남은 차 ${sim.left}대`);
           GameKit.feed(ctx, w, h, sim.feed, sim.time, id => participants[personAt[id]].name, '미끄러짐');
           GameTools.countdown(ctx, 0, 0, w, h, elapsed - INTRO_MS);
           if (winner === undefined) return undefined;

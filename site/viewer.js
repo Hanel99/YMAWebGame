@@ -19,8 +19,8 @@ function showGate(isOpen) {
 function render() {
   if (!myName) return;
   $('myName').textContent = myName;
-  Stage.render();
-  LobbyUI.render(view.show.game);
+  Stage.render({ showParticipantsDuringGame: false });
+  LobbyUI.render(view.show.game, mobileViewer.matches);
   WinnerTabs.renderPeople();
   const rounds = Rounds.sorted(view.show);
   $('viewCeremony').hidden = !view.show.ceremonyAt || !Rounds.isComplete(view.show);
@@ -54,8 +54,10 @@ function setDrawer(panel) {
 }
 $('drawerTab').addEventListener('click', () => setDrawer(drawerView === 'winners' ? null : 'winners'));
 $('onlineTab').addEventListener('click', () => setDrawer(drawerView === 'online' ? null : 'online'));
-window.matchMedia('(max-width: 899px)').addEventListener('change', event => {
+const mobileViewer = window.matchMedia('(max-width: 899px)');
+mobileViewer.addEventListener('change', event => {
   if (!event.matches && drawerView === 'online') setDrawer(null);
+  if (myName) LobbyUI.render(view.show.game, event.matches);
 });
 $('viewCeremony').addEventListener('click', () => {
   setDrawer(null);
@@ -69,6 +71,25 @@ window.addEventListener('keydown', event => {
   tab.focus({ preventScroll: true });
 });
 setDrawer(localStorage.getItem('draw-drawer') === '1' ? 'winners' : null);
+
+// 입력창과 하단 여백을 실제 키보드·컴포저 높이에 맞춘다.
+const viewer = $('content');
+const chatForm = $('chatForm');
+new ResizeObserver(() => {
+  if (mobileViewer.matches && chatForm.offsetHeight) {
+    viewer.style.setProperty('--composer-height', `${chatForm.offsetHeight}px`);
+  }
+}).observe(chatForm);
+if (window.visualViewport) {
+  const viewport = window.visualViewport;
+  const fitComposer = () => {
+    const bottom = Math.max(0, window.innerHeight - viewport.height - viewport.offsetTop);
+    viewer.style.setProperty('--composer-bottom', `${bottom}px`);
+  };
+  viewport.addEventListener('resize', fitComposer);
+  viewport.addEventListener('scroll', fitComposer);
+  fitComposer();
+}
 
 $('gateForm').addEventListener('submit', async event => {
   event.preventDefault();
