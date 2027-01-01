@@ -64,8 +64,7 @@ GAMES.curling = Xmas.game({
   plan: (count, random) => Xmas.best(16, () => IceCurling.run(count, random)),
 
   draw(s) {
-    const { ctx, w, h, t, shown, plan, count } = s, room = GameKit.rankingRoom(w), unit = Math.min(w - room, h), side = Math.max(0, Math.min((w - unit) / 2, w - room - unit)), X = v => side + v * unit, Y = v => h / 2 + (v - 0.5) * unit, cx = X(IceCurling.X), cy = Y(IceCurling.Y), r = plan.r * unit;
-    // 순위표가 과녁을 가리지 않게 경기장 오른쪽을 비워 둔다.
+    const { ctx, w, h, t, shown, plan, count } = s, unit = Math.min(w, h), side = (w - unit) / 2, X = v => side + v * unit, Y = v => h / 2 + (v - 0.5) * unit, cx = X(IceCurling.X), cy = Y(IceCurling.Y), r = plan.r * unit;
     const isWide = side >= 120, rightX = side + unit, ranking = plan.ranks.findLast(({ at }) => t >= at)?.list || [];
     ctx.fillStyle = '#b9dcec';
     ctx.fillRect(0, 0, w, h);
@@ -163,8 +162,7 @@ GAMES.curling = Xmas.game({
     Sfx.events('slide', plan.throwAt.map(at => at * 1000), t);
     Sfx.events('knock', plan.bumps.map(({ at }) => at), t);
     Sfx.events('fall', plan.outAt, t);
-    GameKit.badge(ctx, `남은 돌 ${waiting.length}개`);
     const up = plan.order.findLast(seat => sec >= plan.throwAt[seat] - walkS);
-    if (up !== undefined && t < plan.finishMs && plan.gap > 0.8) GameKit.badge(ctx, `${plan.order.indexOf(up) + 1}번째 ${s.name(up)}`, 8, 40);
+    if (up !== undefined && t < plan.finishMs && plan.gap > 0.8) GameKit.badge(ctx, `${plan.order.indexOf(up) + 1}번째 ${s.name(up)}`);
   }
 });

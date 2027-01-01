@@ -72,6 +72,5 @@ GAMES.delivery = Xmas.game({
     Xmas.flakes(ctx, w, h, shown);
     Sfx.events('out', plan.outAt, t);
     Sfx.events('ding', [plan.dropAt], t);
-    GameKit.badge(ctx, `남은 사람 ${s.left()}명`);
   }
 });

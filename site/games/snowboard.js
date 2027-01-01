@@ -24,7 +24,7 @@ Xmas.scenes.snowboard = Xmas.game({
     }
     const goalY = Y(1), cell = w / 40;
     if (goalY < h + 30) for (let c = 0; c < 40; c++) for (let r = 0; r < 2; r++) { ctx.fillStyle = (c + r) % 2 ? '#fff' : GameTools.INK; ctx.fillRect(c * cell, goalY + (r - 1) * h * 0.016, cell, h * 0.016); }
-    const lane = seat => (w - GameKit.rankingRoom(w)) * (0.1 + 0.8 * (s.personOf(seat) + 0.5) / count), phase = seat => s.personOf(seat) * 2.1, list = at.map((reached, seat) => {
+    const lane = seat => w * (0.1 + 0.8 * (s.personOf(seat) + 0.5) / count), phase = seat => s.personOf(seat) * 2.1, list = at.map((reached, seat) => {
       // 1등은 결승선을 지나 미끄러지다 서고, 나머지는 그대로 달려 화면 아래로 내려간다.
       const p = reached + (seat === plan.winner ? 0.045 * (1 - (1 - brake) ** 2) : after / BOARD.STEP_MS / BOARD.STEPS * (1.3 + seat % 4 * 0.12));
       const swayAt = seat === plan.winner ? Math.min(t, plan.finishMs) + 500 * (1 - (1 - brake) ** 2) : t, weave = Math.sin(swayAt / 520 + phase(seat)) * w * 0.022, fallK = plan.falls[seat].findLast(k => k - 1 <= step), since = fallK === undefined ? Infinity : t - (fallK - 1) * BOARD.STEP_MS;
@@ -63,11 +63,9 @@ Xmas.scenes.snowboard = Xmas.game({
       if (isDown) for (let i = 0; i < 6; i++) { const q = GameKit.clamp(since / 600); ctx.globalAlpha = 1 - q; GameTools.ball(ctx, x + Math.cos(i) * size * q, y - size * 0.3 + Math.sin(i) * size * q * 0.7, size * 0.12, '#fff'); ctx.globalAlpha = 1; }
       if (since < 650) GameTools.tag(ctx, '쿵!', x, y - size * 1.2, Math.max(12, size * 0.3), w, true);
     }
-    const behind = list.filter(({ isBehind }) => isBehind).length;
     for (const { seat, x, y, isBehind } of list) if (!isBehind) s.tag(seat, x, y + Xmas.label(size) * 0.95, Xmas.label(size), count <= 10 || seat === lead);
     Xmas.flakes(ctx, w, h, shown + Math.min(t, plan.finishMs) * 2, 40);
     Sfx.events('bump', plan.falls.flat().map(k => (k - 1) * BOARD.STEP_MS), Math.min(t, plan.finishMs));
-    if (behind) GameKit.badge(ctx, `뒤처진 사람 ${behind}명`);
     const isFirst = seat => after > 0 && seat === plan.winner, ranking = at.map((p, seat) => ({ seat, p })).sort((a, b) => isFirst(b.seat) - isFirst(a.seat) || b.p - a.p);
     GameKit.ranking(ctx, w, h, ranking.map(({ seat }) => ({ name: s.name(seat), color: s.color(seat) })), { alpha: GameKit.clamp((t - 1200) / 500) });
   }

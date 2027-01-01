@@ -52,7 +52,6 @@ GAMES.exchange = Xmas.game({
     if (t > 0 && !isStop) Sfx.step('throw', k * 100 + Math.floor(beat));
     Sfx.events('whistle', [round.beats * EXCHANGE.BEAT_MS], inRound - EXCHANGE.GATHER_MS);
     Sfx.events('out', [0], openMs);
-    GameKit.badge(ctx, `남은 상자 ${openMs > 0 ? n - round.out.length : n}개`);
     if (round.isLast) GameKit.pop(ctx, w, h * 0.12, isStop ? '누가 진짜일까?' : '마지막 두 상자!', Math.min(w, h) * 0.09, isStop ? inRound - EXCHANGE.GATHER_MS - round.beats * EXCHANGE.BEAT_MS : inRound, t > plan.finishMs ? 0 : Infinity);
     else GameKit.pop(ctx, w, h * 0.5, '멈춤!', Math.min(w, h) * 0.11, openMs + 450, 900);
   }

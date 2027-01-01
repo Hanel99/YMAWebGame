@@ -12,7 +12,7 @@ GAMES.balloon = Xmas.game({
   }),
 
   draw(s) {
-    const { ctx, w, h, t, shown, plan, count } = s, layout = Xmas.rows(w - GameKit.rankingRoom(w), h, { top: 0.12, bottom: 0.03, scale: 0.8, max: 0.6, ratio: 0.85 });
+    const { ctx, w, h, t, shown, plan, count } = s, layout = Xmas.rows(w, h, { top: 0.12, bottom: 0.03, scale: 0.8, max: 0.6, ratio: 0.85 });
     Xmas.night(ctx, w, h, shown, 0.72);
     for (const x of [0.06, 0.94]) Xmas.tree(ctx, w * x, h * 0.8, h * 0.3);
     const sizeOf = ({ rate, endAt }) => rate * Math.min(t, endAt);
@@ -56,8 +56,6 @@ GAMES.balloon = Xmas.game({
     });
     Sfx.events('pop', plan.seats.filter(one => one.isPop).map(one => one.endAt), t);
     Sfx.events('ding', plan.seats.filter(one => !one.isPop).map(one => one.endAt), t);
-    const blowing = plan.seats.filter(one => t < one.endAt).length;
-    GameKit.badge(ctx, blowing ? `부는 중 ${blowing}명` : '끝!');
     GameKit.ranking(ctx, w, h, ranking.map(({ seat, size }) => ({ name: s.name(seat), color: s.color(seat), score: `${Math.floor(size / 200)}cm` })), { total: count });
   }
 });

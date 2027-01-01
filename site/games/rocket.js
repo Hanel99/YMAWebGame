@@ -90,7 +90,6 @@ Xmas.scenes.rocket = Xmas.game({
     }
     Sfx.events('fall', plan.outAt, t);
     Sfx.events('rise', [finishMs - 2100], t);
-    GameKit.badge(ctx, `남은 로켓 ${s.left()}대`);
-    GameKit.badge(ctx, `고도 ${Math.floor(up * 9999).toLocaleString('ko-KR')}m`, 8, 40);
+    GameKit.badge(ctx, `고도 ${Math.floor(up * 9999).toLocaleString('ko-KR')}m`);
   }
 });

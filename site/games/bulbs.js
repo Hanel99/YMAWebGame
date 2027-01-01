@@ -57,7 +57,6 @@ Xmas.scenes.bulbs = Xmas.game({
     }
     Xmas.flakes(ctx, w, h, shown);
     Sfx.events('off', plan.outAt, t);
-    GameKit.badge(ctx, `켜진 전구 ${s.left()}개`);
     if (s.count > 1) GameKit.pop(ctx, w, h * 0.16, '마지막 두 개!', Math.min(w, h) * 0.09, t - plan.finishMs + 2300, t > plan.finishMs ? 0 : Infinity);
   }
 });

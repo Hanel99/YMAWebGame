@@ -99,7 +99,6 @@ const FishingCup = {
         const ranking = bySeat.map((_, seat) => ({ seat, best: bestOf(seat) })).filter(({ best }) => best > 0).sort((a, b) => b.best - a.best || a.seat - b.seat);
 
         return GameKit.frame(ctx, w, h, '#2f7fa8', () => {
-          const areaW = w - GameKit.rankingRoom(w);
           // 물결
           ctx.strokeStyle = '#ffffff30';
           ctx.lineWidth = 2;
@@ -108,7 +107,7 @@ const FishingCup = {
             for (let x = 0; x <= w; x += 14) ctx.lineTo(x, y + Math.sin(x / 32 + shownMs / 600 + y) * 4);
             ctx.stroke();
           }
-          const place = i => { const s = GameKit.grid(i, count, areaW - 8, h * 0.85, 1); return { x: 4 + s.x, y: h * 0.13 + s.y, size: Math.min(s.w * 0.62, s.h * 0.58, h * 0.24) }; };
+          const place = i => { const s = GameKit.grid(i, count, w - 8, h * 0.85, 1); return { x: 4 + s.x, y: h * 0.13 + s.y, size: Math.min(s.w * 0.62, s.h * 0.58, h * 0.24) }; };
           const spots = bySeat.map((list, seat) => {
             const person = personAt[seat], spot = place(person), sway = Math.sin(shownMs / 500 + person * 1.7) * spot.size * 0.03;
             const last = list.findLast(fish => fish.at <= t), next = list.find(fish => fish.at > t);
@@ -192,10 +191,10 @@ const FishingCup = {
           if (news) Sfx.events('ding', [news.at], t);
           if (news && !isOver) {
             const [, kind] = this.KINDS.find(([limit]) => news.size / 10 < limit);
-            GameKit.pop(ctx, areaW, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} ${newsRank}등!`, Math.min(w, h) * 0.065, t - news.at, 1700);
+            GameKit.pop(ctx, w, h * 0.055, `${participants[personAt[news.seat]].name} ${kind} ${this.cm(news.size)} ${newsRank}등!`, Math.min(w, h) * 0.065, t - news.at, 1700);
           }
           if (!winners.length) return undefined;
-          GameTools.countdown(ctx, 0, 0, areaW, h, elapsed);
+          GameTools.countdown(ctx, 0, 0, w, h, elapsed);
           const people = winners.map(winner => { const at = spots.find(({ person }) => person === winner); return { name: participants[winner].name, color: GameKit.color(winner), from: { x: at.x, ground: at.y + at.size * 0.24, size: at.size * 0.72 } }; });
           return GameKit.finale(ctx, w, h, { ms: t - this.RUN_MS, isRevealed, revealedMs, people,
             carry: (big, i) => { const { best } = plan.winners[i]; this.drawFish(ctx, 0, -big * 1.24, big * 0.8, best); GameTools.text(ctx, this.cm(best), -big * 0.01, -big * 1.235, big * 0.1, '#fff'); } });

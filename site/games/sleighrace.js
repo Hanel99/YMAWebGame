@@ -25,7 +25,7 @@ Xmas.scenes.sleighrace = Xmas.game({
     const { ctx, w, h, t, shown, plan, count } = s, { STOPS } = SLEIGH;
     Xmas.night(ctx, w, h, shown, 1);
     GameTools.ball(ctx, w * 0.6, h * 0.08, h * 0.05, '#fdf3cf');
-    const top = h * 0.13, laneH = (h - top) / count, size = Math.min(laneH * 1.05, w * 0.11, h * 0.15), big = Math.max(size, Math.min(20, h * 0.045)), left = big * 0.7, right = w - GameKit.rankingRoom(w) - big * 1.6, X = k => GameKit.mix(left, right, k / (STOPS + 1)), roof = Math.min(laneH * 0.42, big * 0.55);
+    const top = h * 0.13, laneH = (h - top) / count, size = Math.min(laneH * 1.05, w * 0.11, h * 0.15), big = Math.max(size, Math.min(20, h * 0.045)), left = big * 0.7, right = w - big * 1.6, X = k => GameKit.mix(left, right, k / (STOPS + 1)), roof = Math.min(laneH * 0.42, big * 0.55);
     // 결승선
     const goalX = X(STOPS + 1) + big * 1.35, cell = Math.max(5, h / 60);
     for (let y = top - 6, r = 0; y < h; y += cell, r++) for (let c = 0; c < 2; c++) { ctx.fillStyle = (r + c) % 2 ? '#fff' : GameTools.INK; ctx.fillRect(goalX + c * cell - cell, y, cell, cell); }
